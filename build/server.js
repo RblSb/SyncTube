@@ -520,6 +520,55 @@ var StringBuf = function() {
 StringBuf.__name__ = "StringBuf";
 var StringTools = function() { };
 StringTools.__name__ = "StringTools";
+StringTools.htmlEscape = function(s,quotes) {
+	if(quotes == null) {
+		quotes = false;
+	}
+	var buf_b = "";
+	var _g_offset = 0;
+	var _g_s = s;
+	while(_g_offset < _g_s.length) {
+		var s = _g_s;
+		var index = _g_offset++;
+		var c = s.charCodeAt(index);
+		if(c >= 55296 && c <= 56319) {
+			c = c - 55232 << 10 | s.charCodeAt((index + 1)) & 1023;
+		}
+		var c1 = c;
+		if(c1 >= 65536) {
+			++_g_offset;
+		}
+		var code = c1;
+		switch(code) {
+		case 34:
+			if(quotes) {
+				buf_b += "&quot;";
+			} else {
+				buf_b += String.fromCodePoint(code);
+			}
+			break;
+		case 38:
+			buf_b += "&amp;";
+			break;
+		case 39:
+			if(quotes) {
+				buf_b += "&#039;";
+			} else {
+				buf_b += String.fromCodePoint(code);
+			}
+			break;
+		case 60:
+			buf_b += "&lt;";
+			break;
+		case 62:
+			buf_b += "&gt;";
+			break;
+		default:
+			buf_b += String.fromCodePoint(code);
+		}
+	}
+	return buf_b;
+};
 StringTools.startsWith = function(s,start) {
 	return s.length >= start.length && s.lastIndexOf(start,0) == 0;
 };
@@ -729,6 +778,63 @@ haxe_Exception.prototype = $extend(Error.prototype,{
 		return this.__nativeException;
 	}
 });
+var haxe__$Int64__$_$_$Int64 = function(high,low) {
+	this.high = high;
+	this.low = low;
+};
+haxe__$Int64__$_$_$Int64.__name__ = "haxe._Int64.___Int64";
+haxe__$Int64__$_$_$Int64.prototype = {
+	toString: function() {
+		return haxe_Int64.toString(this);
+	}
+};
+var haxe_Int64 = {};
+haxe_Int64.toString = function(this1) {
+	var i = this1;
+	var h = i.high;
+	if(h >= -2097152 && h < 2097152) {
+		var x = i.low;
+		return "" + (i.high * 4294967296. + (x < 0 ? x + 4294967296. : x));
+	}
+	var neg = i.high < 0;
+	var a;
+	if(neg) {
+		var high = ~i.high;
+		var low = ~i.low + 1 | 0;
+		if(low == 0) {
+			++high;
+			high = high | 0;
+		}
+		a = new haxe__$Int64__$_$_$Int64(high,low);
+	} else {
+		a = i;
+	}
+	var x = a.high;
+	var hi = x < 0 ? x + 4294967296. : x;
+	var x = a.low;
+	var lo = x < 0 ? x + 4294967296. : x;
+	var str = "";
+	while(hi != 0) {
+		var qh = Math.floor(hi / 1e9);
+		var lh = Math.floor(lo / 65536);
+		var t = (hi - qh * 1e9) * 65536 + lh;
+		var qt = Math.floor(t / 1e9);
+		var u = (t - qt * 1e9) * 65536 + (lo - lh * 65536);
+		var qu = Math.floor(u / 1e9);
+		var ql = qt * 65536 + qu;
+		var carry = Math.floor(ql / 4294967296.);
+		hi = qh + carry;
+		lo = ql - carry * 4294967296.;
+		var d = "" + (u - qu * 1e9);
+		str = HxOverrides.substr("000000000",d.length,null) + d + str;
+	}
+	str = lo + str;
+	if(neg) {
+		return "-" + str;
+	} else {
+		return str;
+	}
+};
 var haxe_Log = function() { };
 haxe_Log.__name__ = "haxe.Log";
 haxe_Log.formatOutput = function(v,infos) {
@@ -2484,8 +2590,9 @@ khm_json_generated_Parser_$WsEvent_$5f812aff.prototype = $extend(khm_json_JsonRe
 		var seen_e = 0;
 		var _v_filters = null;
 		var seen_f = 0;
-		var _v_isVerbose = null;
+		var _v_isOidcEnabled = null;
 		var seen_i = 0;
+		var _v_isVerbose = null;
 		var _v_maxLoginLength = 0;
 		var seen_m = 0;
 		var _v_maxMessageLength = 0;
@@ -2549,7 +2656,7 @@ khm_json_generated_Parser_$WsEvent_$5f812aff.prototype = $extend(khm_json_JsonRe
 					break;
 				case 9:
 					if(this.matchKey("isVerbose")) {
-						seen_i = this.mark(seen_i,1);
+						seen_i = this.mark(seen_i,2);
 						_v_isVerbose = this.allowNull() ? null : this.parseBool();
 					} else {
 						this.invalidField("unknown");
@@ -2570,7 +2677,10 @@ khm_json_generated_Parser_$WsEvent_$5f812aff.prototype = $extend(khm_json_JsonRe
 					}
 					break;
 				case 13:
-					if(this.matchKey("serverVersion")) {
+					if(this.matchKey("isOidcEnabled")) {
+						seen_i = this.mark(seen_i,1);
+						_v_isOidcEnabled = this.allowNull() ? null : this.parseBool();
+					} else if(this.matchKey("serverVersion")) {
 						seen_s = this.mark(seen_s,2);
 						_v_serverVersion = this.allowNull() ? null : this.parseInt();
 					} else if(this.matchKey("voteSkipRatio")) {
@@ -2659,7 +2769,7 @@ khm_json_generated_Parser_$WsEvent_$5f812aff.prototype = $extend(khm_json_JsonRe
 		if(seen_y != 3) {
 			this.missingField(seen_y,["youtubeApiKey","youtubePlaylistLimit"]);
 		}
-		return { channelName : _v_channelName, emotes : _v_emotes, filters : _v_filters, isVerbose : _v_isVerbose, maxLoginLength : _v_maxLoginLength, maxMessageLength : _v_maxMessageLength, permissions : _v_permissions, port : _v_port, requestLeaderOnPause : _v_requestLeaderOnPause, salt : _v_salt, serverVersion : _v_serverVersion, templateUrl : _v_templateUrl, totalVideoLimit : _v_totalVideoLimit, unpauseWithoutLeader : _v_unpauseWithoutLeader, userVideoLimit : _v_userVideoLimit, voteSkipRatio : _v_voteSkipRatio, youtubeApiKey : _v_youtubeApiKey, youtubePlaylistLimit : _v_youtubePlaylistLimit};
+		return { channelName : _v_channelName, emotes : _v_emotes, filters : _v_filters, isOidcEnabled : _v_isOidcEnabled, isVerbose : _v_isVerbose, maxLoginLength : _v_maxLoginLength, maxMessageLength : _v_maxMessageLength, permissions : _v_permissions, port : _v_port, requestLeaderOnPause : _v_requestLeaderOnPause, salt : _v_salt, serverVersion : _v_serverVersion, templateUrl : _v_templateUrl, totalVideoLimit : _v_totalVideoLimit, unpauseWithoutLeader : _v_unpauseWithoutLeader, userVideoLimit : _v_userVideoLimit, voteSkipRatio : _v_voteSkipRatio, youtubeApiKey : _v_youtubeApiKey, youtubePlaylistLimit : _v_youtubePlaylistLimit};
 	}
 	,_read_connected: function() {
 		var _v_clientName = null;
@@ -3218,6 +3328,11 @@ khm_json_generated_Writer_$WsEvent_$5f812aff.prototype = $extend(khm_json_JsonWr
 					this._w_filters(__arr[__i++]);
 				}
 				this.add("]");
+			}
+			var __fieldVal = val.isOidcEnabled;
+			if(__fieldVal != null) {
+				this.add(",\"isOidcEnabled\":");
+				this.writeBool(__fieldVal);
 			}
 			var __fieldVal = val.isVerbose;
 			if(__fieldVal != null) {
@@ -4160,7 +4275,7 @@ server_HttpServer.pipeline = function(src,dst,cb) {
 };
 server_HttpServer.onPipelineDone = function(err) {
 	if(err != null && err.code != "ERR_STREAM_PREMATURE_CLOSE") {
-		haxe_Log.trace("Stream error:",{ fileName : "src/server/HttpServer.hx", lineNumber : 555, className : "server.HttpServer", methodName : "onPipelineDone", customParams : [err]});
+		haxe_Log.trace("Stream error:",{ fileName : "src/server/HttpServer.hx", lineNumber : 569, className : "server.HttpServer", methodName : "onPipelineDone", customParams : [err]});
 	}
 };
 server_HttpServer.getMimeType = function(ext) {
@@ -4221,6 +4336,19 @@ server_HttpServer.prototype = {
 			res.setHeader("allow",this.enableCORS ? "GET, HEAD, POST, OPTIONS" : "GET, HEAD, POST");
 			server_HttpServer.sendText(res,405,"Method not allowed.");
 			return;
+		}
+		if(req.method == "GET" && this.main.oidc != null) {
+			switch(pathname) {
+			case "/auth/callback":
+				this.main.oidc.handleCallback(req,res);
+				return;
+			case "/auth/login":
+				this.main.oidc.beginLogin(req,res);
+				return;
+			case "/auth/logout":
+				this.main.oidc.logout(req,res);
+				return;
+			}
 		}
 		if(pathname == "/proxy") {
 			if(!this.enableProxy) {
@@ -4732,6 +4860,11 @@ var server_Main = function(opts) {
 	this.config.isVerbose = this.verbose;
 	this.userList = this.loadUsers();
 	this.config.salt = this.generateConfigSalt(this.userList);
+	var oidcConfig = this.config.oidc;
+	if(oidcConfig != null && oidcConfig.enabled) {
+		this.oidc = new server_Oidc(oidcConfig,{ maxLoginLength : this.config.maxLoginLength, isHttps : this.getSslConfig(this.config) != null});
+	}
+	this.config.isOidcEnabled = this.oidc != null;
 	this.logger = new server_Logger(this.logsDir,10,this.verbose);
 	this.consoleInput = new server_ConsoleInput(this);
 	this.consoleInput.initConsoleInput();
@@ -4765,7 +4898,7 @@ var server_Main = function(opts) {
 		server_Utils.isPortFree(_gthis.port,function(isFree) {
 			if(!isFree && attempts > 0) {
 				if(!_gthis.isNoState) {
-					haxe_Log.trace("Warning: port " + _gthis.port + " is already in use. Changed to " + (_gthis.port + 1),{ fileName : "src/server/Main.hx", lineNumber : 157, className : "server.Main", methodName : "new"});
+					haxe_Log.trace("Warning: port " + _gthis.port + " is already in use. Changed to " + (_gthis.port + 1),{ fileName : "src/server/Main.hx", lineNumber : 167, className : "server.Main", methodName : "new"});
 				}
 				attempts -= 1;
 				_gthis.port++;
@@ -4814,16 +4947,16 @@ server_Main.prototype = {
 		var port = this.getPort(protocol);
 		var colonPort = this.isDefaultPort() ? "" : ":" + port;
 		if(!this.isNoState) {
-			haxe_Log.trace("Local: " + protocol + "://" + this.localIp + colonPort,{ fileName : "src/server/Main.hx", lineNumber : 189, className : "server.Main", methodName : "runServer"});
+			haxe_Log.trace("Local: " + protocol + "://" + this.localIp + colonPort,{ fileName : "src/server/Main.hx", lineNumber : 199, className : "server.Main", methodName : "runServer"});
 			if(this.config.localNetworkOnly) {
-				haxe_Log.trace("Global network is disabled in config",{ fileName : "src/server/Main.hx", lineNumber : 191, className : "server.Main", methodName : "runServer"});
+				haxe_Log.trace("Global network is disabled in config",{ fileName : "src/server/Main.hx", lineNumber : 201, className : "server.Main", methodName : "runServer"});
 			} else {
 				server_Utils.getGlobalIp(function(ip) {
 					if(ip.indexOf(":") != -1) {
 						ip = "[" + ip + "]";
 					}
 					_gthis.globalIp = ip;
-					haxe_Log.trace("Global: " + protocol + "://" + _gthis.globalIp + colonPort,{ fileName : "src/server/Main.hx", lineNumber : 197, className : "server.Main", methodName : "runServer"});
+					haxe_Log.trace("Global: " + protocol + "://" + _gthis.globalIp + colonPort,{ fileName : "src/server/Main.hx", lineNumber : 207, className : "server.Main", methodName : "runServer"});
 				});
 			}
 		}
@@ -4845,7 +4978,7 @@ server_Main.prototype = {
 					redirectHttpServer.listen(80);
 				} catch( _g ) {
 					var _g1 = haxe_Exception.caught(_g);
-					haxe_Log.trace("Cannot run http server on port 80 for https redirects:",{ fileName : "src/server/Main.hx", lineNumber : 225, className : "server.Main", methodName : "runServer", customParams : [_g1]});
+					haxe_Log.trace("Cannot run http server on port 80 for https redirects:",{ fileName : "src/server/Main.hx", lineNumber : 235, className : "server.Main", methodName : "runServer", customParams : [_g1]});
 				}
 			}
 			server = js_node_Https.createServer({ key : ssl.key, cert : ssl.cert},$bind(httpServer,httpServer.serveFiles));
@@ -4882,10 +5015,10 @@ server_Main.prototype = {
 			return { key : key, cert : cert};
 		}
 		if(!sys_FileSystem.exists(config.sslKeyPemPath)) {
-			haxe_Log.trace("sslKeyPemPath: absolute file path not found: " + config.sslKeyPemPath,{ fileName : "src/server/Main.hx", lineNumber : 263, className : "server.Main", methodName : "getSslConfig"});
+			haxe_Log.trace("sslKeyPemPath: absolute file path not found: " + config.sslKeyPemPath,{ fileName : "src/server/Main.hx", lineNumber : 273, className : "server.Main", methodName : "getSslConfig"});
 		}
 		if(!sys_FileSystem.exists(config.sslCertPemPath)) {
-			haxe_Log.trace("sslCertPemPath: absolute file path not found: " + config.sslCertPemPath,{ fileName : "src/server/Main.hx", lineNumber : 265, className : "server.Main", methodName : "getSslConfig"});
+			haxe_Log.trace("sslCertPemPath: absolute file path not found: " + config.sslCertPemPath,{ fileName : "src/server/Main.hx", lineNumber : 275, className : "server.Main", methodName : "getSslConfig"});
 		}
 		return null;
 	}
@@ -4945,7 +5078,7 @@ server_Main.prototype = {
 			var field = _g1[_g];
 			++_g;
 			if(Reflect.field(config,field) == null) {
-				haxe_Log.trace("Warning: config field \"" + field + "\" is unknown",{ fileName : "src/server/Main.hx", lineNumber : 311, className : "server.Main", methodName : "getUserConfig"});
+				haxe_Log.trace("Warning: config field \"" + field + "\" is unknown",{ fileName : "src/server/Main.hx", lineNumber : 321, className : "server.Main", methodName : "getUserConfig"});
 			}
 			config[field] = Reflect.field(customConfig,field);
 		}
@@ -4964,14 +5097,14 @@ server_Main.prototype = {
 			var emote = _g1[_g];
 			++_g;
 			if(emoteCopies_h[emote.name]) {
-				haxe_Log.trace("Warning: emote name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 319, className : "server.Main", methodName : "getUserConfig"});
+				haxe_Log.trace("Warning: emote name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 329, className : "server.Main", methodName : "getUserConfig"});
 			}
 			emoteCopies_h[emote.name] = true;
 			if(!this.verbose) {
 				continue;
 			}
 			if(emoteCopies_h[emote.image]) {
-				haxe_Log.trace("Warning: emote url of name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 323, className : "server.Main", methodName : "getUserConfig"});
+				haxe_Log.trace("Warning: emote url of name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 333, className : "server.Main", methodName : "getUserConfig"});
 			}
 			emoteCopies_h[emote.image] = true;
 		}
@@ -5012,7 +5145,7 @@ server_Main.prototype = {
 		js_node_Fs.writeFileSync("" + this.userDir + "/users.json",JSON.stringify({ admins : users1, bans : _g, salt : users.salt},null,"\t"));
 	}
 	,saveState: function() {
-		haxe_Log.trace("Saving state...",{ fileName : "src/server/Main.hx", lineNumber : 361, className : "server.Main", methodName : "saveState"});
+		haxe_Log.trace("Saving state...",{ fileName : "src/server/Main.hx", lineNumber : 371, className : "server.Main", methodName : "saveState"});
 		var json = JSON.stringify(this.getCurrentState(),null,"\t");
 		js_node_Fs.writeFileSync(this.statePath,json);
 		this.writeUsers(this.userList);
@@ -5027,7 +5160,7 @@ server_Main.prototype = {
 		if(!sys_FileSystem.exists(this.statePath)) {
 			return;
 		}
-		haxe_Log.trace("Loading state...",{ fileName : "src/server/Main.hx", lineNumber : 385, className : "server.Main", methodName : "loadState"});
+		haxe_Log.trace("Loading state...",{ fileName : "src/server/Main.hx", lineNumber : 395, className : "server.Main", methodName : "loadState"});
 		var state = JSON.parse(js_node_Fs.readFileSync(this.statePath,{ encoding : "utf8"}));
 		if(state.flashbacks == null) {
 			state.flashbacks = [];
@@ -5053,7 +5186,7 @@ server_Main.prototype = {
 	}
 	,logError: function(type,data) {
 		this.cache.removeOlderCache(1048576);
-		haxe_Log.trace(type,{ fileName : "src/server/Main.hx", lineNumber : 409, className : "server.Main", methodName : "logError", customParams : [data]});
+		haxe_Log.trace(type,{ fileName : "src/server/Main.hx", lineNumber : 419, className : "server.Main", methodName : "logError", customParams : [data]});
 		var crashesFolder = "" + this.userDir + "/crashes";
 		server_Utils.ensureDir(crashesFolder);
 		var name = DateTools.format(new Date(),"%Y-%m-%d_%H_%M_%S") + "-" + type;
@@ -5075,7 +5208,7 @@ server_Main.prototype = {
 			if(_gthis.clients.length == 0) {
 				return;
 			}
-			haxe_Log.trace("Ping " + url,{ fileName : "src/server/Main.hx", lineNumber : 422, className : "server.Main", methodName : "initIntegrationHandlers"});
+			haxe_Log.trace("Ping " + url,{ fileName : "src/server/Main.hx", lineNumber : 432, className : "server.Main", methodName : "initIntegrationHandlers"});
 			js_node_Http.get(url,null,function(r) {
 			});
 		};
@@ -5111,13 +5244,13 @@ server_Main.prototype = {
 		password += this.config.salt;
 		var hash = haxe_crypto_Sha256.encode(password);
 		this.userList.admins.push({ name : name, hash : hash});
-		haxe_Log.trace("Admin " + name + " added.",{ fileName : "src/server/Main.hx", lineNumber : 456, className : "server.Main", methodName : "addAdmin"});
+		haxe_Log.trace("Admin " + name + " added.",{ fileName : "src/server/Main.hx", lineNumber : 466, className : "server.Main", methodName : "addAdmin"});
 	}
 	,removeAdmin: function(name) {
 		HxOverrides.remove(this.userList.admins,Lambda.find(this.userList.admins,function(item) {
 			return item.name == name;
 		}));
-		haxe_Log.trace("Admin " + name + " removed.",{ fileName : "src/server/Main.hx", lineNumber : 463, className : "server.Main", methodName : "removeAdmin"});
+		haxe_Log.trace("Admin " + name + " removed.",{ fileName : "src/server/Main.hx", lineNumber : 473, className : "server.Main", methodName : "removeAdmin"});
 	}
 	,hasAdmins: function() {
 		return this.userList.admins.length > 0;
@@ -5187,9 +5320,16 @@ server_Main.prototype = {
 		var ip = this.clientIp(req);
 		var id = this.freeIds.length > 0 ? this.freeIds.shift() : this.clients.length;
 		var name = "Guest " + (id + 1);
-		haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 526, className : "server.Main", methodName : "onConnect", customParams : ["" + name + " connected (" + ip + ")"]});
+		haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 536, className : "server.Main", methodName : "onConnect", customParams : ["" + name + " connected (" + ip + ")"]});
 		var client = new Client(ws,req,id,name,0);
 		client.uuid = uuid;
+		var tmp = this.oidc;
+		var session = tmp != null ? tmp.resolveSession(req) : null;
+		if(session != null) {
+			client.name = this.uniqueLoginName(session.name);
+			client.setGroupFlag(ClientGroup.User,true);
+			client.setGroupFlag(ClientGroup.Admin,session.isAdmin);
+		}
 		this.clients.push(client);
 		ws.on("pong",function() {
 			return client.isAlive = true;
@@ -5409,21 +5549,21 @@ server_Main.prototype = {
 				}
 			}
 			this.checkBan(client);
-			this.send(client,{ type : "Connected", connected : { uuid : client.uuid, config : { channelName : this.config.channelName, emotes : this.config.emotes, filters : this.config.filters, isVerbose : this.config.isVerbose, maxLoginLength : this.config.maxLoginLength, maxMessageLength : this.config.maxMessageLength, permissions : this.config.permissions, port : this.config.port, requestLeaderOnPause : this.config.requestLeaderOnPause, salt : this.config.salt, serverVersion : this.config.serverVersion, templateUrl : this.config.templateUrl, totalVideoLimit : this.config.totalVideoLimit, unpauseWithoutLeader : this.config.unpauseWithoutLeader, userVideoLimit : this.config.userVideoLimit, voteSkipRatio : this.config.voteSkipRatio, youtubeApiKey : this.config.youtubeApiKey, youtubePlaylistLimit : this.config.youtubePlaylistLimit}, history : this.messages, isUnknownClient : true, clientName : client.name, clients : this.clientList(), videoList : this.videoList.items, isPlaylistOpen : this.videoList.isOpen, itemPos : this.videoList.pos, globalIp : this.globalIp, playersCacheSupport : this.playersCacheSupport}});
+			this.send(client,{ type : "Connected", connected : { uuid : client.uuid, config : { channelName : this.config.channelName, emotes : this.config.emotes, filters : this.config.filters, isOidcEnabled : this.config.isOidcEnabled, isVerbose : this.config.isVerbose, maxLoginLength : this.config.maxLoginLength, maxMessageLength : this.config.maxMessageLength, permissions : this.config.permissions, port : this.config.port, requestLeaderOnPause : this.config.requestLeaderOnPause, salt : this.config.salt, serverVersion : this.config.serverVersion, templateUrl : this.config.templateUrl, totalVideoLimit : this.config.totalVideoLimit, unpauseWithoutLeader : this.config.unpauseWithoutLeader, userVideoLimit : this.config.userVideoLimit, voteSkipRatio : this.config.voteSkipRatio, youtubeApiKey : this.config.youtubeApiKey, youtubePlaylistLimit : this.config.youtubePlaylistLimit}, history : this.messages, isUnknownClient : (client.group & 2) == 0, clientName : client.name, clients : this.clientList(), videoList : this.videoList.items, isPlaylistOpen : this.videoList.isOpen, itemPos : this.videoList.pos, globalIp : this.globalIp, playersCacheSupport : this.playersCacheSupport}});
 			this.sendClientListExcept(client);
 			break;
 		case "CrashTest":
 			if((client.group & 8) == 0) {
 				return;
 			}
-			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1152, className : "server.Main", methodName : "onMessage"});
+			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1168, className : "server.Main", methodName : "onMessage"});
 			null[1]++;
 			break;
 		case "Disconnected":
 			if(!internal || !HxOverrides.remove(this.clients,client)) {
 				return;
 			}
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 619, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " disconnected"]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 635, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " disconnected"]});
 			server_Utils.sortedPush(this.freeIds,client.id);
 			this.sendClientList();
 			if((client.group & 4) != 0) {
@@ -5575,7 +5715,7 @@ server_Main.prototype = {
 				this.send(client,{ type : "LoginError"});
 				return;
 			}
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 734, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " logged as " + name]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 750, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " logged as " + name]});
 			client.name = name;
 			client.setGroupFlag(ClientGroup.User,true);
 			this.checkBan(client);
@@ -5592,7 +5732,7 @@ server_Main.prototype = {
 			client.setGroupFlag(ClientGroup.Admin,false);
 			client.setGroupFlag(ClientGroup.Leader,false);
 			this.checkBan(client);
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 758, className : "server.Main", methodName : "onMessage", customParams : ["Client " + oldName + " logout to " + client.name]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 774, className : "server.Main", methodName : "onMessage", customParams : ["Client " + oldName + " logout to " + client.name]});
 			this.send(client,{ type : data.type, logout : { oldClientName : oldName, clientName : client.name, clients : this.clientList()}});
 			this.sendClientListExcept(client);
 			if(wasLeader) {
@@ -6106,7 +6246,7 @@ server_Main.prototype = {
 			client.setGroupFlag(ClientGroup.Banned,!isOutdated);
 			if(isOutdated) {
 				HxOverrides.remove(this.userList.bans,ban);
-				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1376, className : "server.Main", methodName : "checkBan"});
+				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1392, className : "server.Main", methodName : "checkBan"});
 			}
 			break;
 		}
@@ -6130,6 +6270,27 @@ server_Main.prototype = {
 			return true;
 		}
 		return false;
+	}
+	,uniqueLoginName: function(desired) {
+		var base = StringTools.trim(desired);
+		if(base.length == 0 || this.matchGuestName.match(base.toLowerCase())) {
+			base = "User";
+		}
+		if(base.length > this.config.maxLoginLength) {
+			base = HxOverrides.substr(base,0,this.config.maxLoginLength);
+		}
+		if(!this.isBadClientName(base.toLowerCase())) {
+			return base;
+		}
+		var n = 1;
+		while(true) {
+			var suffix = " (" + ++n + ")";
+			var maxBase = this.config.maxLoginLength - suffix.length;
+			var candidate = (base.length > maxBase ? HxOverrides.substr(base,0,maxBase) : base) + suffix;
+			if(!this.isBadClientName(candidate.toLowerCase())) {
+				return candidate;
+			}
+		}
 	}
 	,restartWaitTimer: function() {
 		this.videoTimer.stop();
@@ -6214,6 +6375,515 @@ server_Main.prototype = {
 		return this.videoList.exists(function(item) {
 			return item.url == url;
 		});
+	}
+};
+var server_Oidc = function(config,opts) {
+	this.matchHtmlChars = new EReg("[&^<>'\"]","g");
+	this.pending = new haxe_ds_StringMap();
+	this.sessions = new haxe_ds_StringMap();
+	this.config = config;
+	this.maxLoginLength = opts.maxLoginLength;
+	this.isHttps = opts.isHttps;
+};
+server_Oidc.__name__ = "server.Oidc";
+server_Oidc.prototype = {
+	beginLogin: function(req,res) {
+		var _gthis = this;
+		this.ensureDiscovery(function(disc) {
+			if(disc == null) {
+				_gthis.showError(res,"OIDC discovery failed");
+				return;
+			}
+			var state = js_node_Crypto.randomBytes(16).toString("hex");
+			var nonce = js_node_Crypto.randomBytes(16).toString("hex");
+			var verifier = js_node_Crypto.randomBytes(32).toString("base64url");
+			var challenge = js_node_Crypto.createHash("sha256").update(verifier).digest("base64url");
+			var redirect = _gthis.redirectUri(req);
+			var this1 = _gthis.pending;
+			var v = { verifier : verifier, nonce : nonce, redirectUri : redirect, createdAt : new Date().getTime()};
+			this1.h[state] = v;
+			_gthis.prunePending();
+			var params = { k : "client_id", v : _gthis.config.clientId};
+			var params1 = _gthis.scopes();
+			var params2 = [{ k : "response_type", v : "code"},params,{ k : "redirect_uri", v : redirect},{ k : "scope", v : params1},{ k : "state", v : state},{ k : "nonce", v : nonce},{ k : "code_challenge", v : challenge},{ k : "code_challenge_method", v : "S256"}];
+			var result = new Array(params2.length);
+			var _g = 0;
+			var _g1 = params2.length;
+			while(_g < _g1) {
+				var i = _g++;
+				var p = params2[i];
+				result[i] = "" + encodeURIComponent(p.k) + "=" + encodeURIComponent(p.v);
+			}
+			var query = result.join("&");
+			tools_HttpServerTools.redirect(res,"" + Std.string(disc.authorization_endpoint) + (disc.authorization_endpoint.indexOf("?") != -1 ? "&" : "?") + query);
+		});
+	}
+	,handleCallback: function(req,res) {
+		var _gthis = this;
+		var url;
+		try {
+			url = new js_node_url_URL(req.url,"http://localhost");
+		} catch( _g ) {
+			url = null;
+		}
+		if(url == null) {
+			this.showError(res,"Invalid callback request");
+			return;
+		}
+		var params = url.searchParams;
+		var error = params.get("error");
+		if(error != null) {
+			this.showError(res,"OIDC provider error: " + error);
+			return;
+		}
+		var code = params.get("code");
+		var state = params.get("state");
+		if(code == null || state == null) {
+			this.showError(res,"Missing code or state");
+			return;
+		}
+		var pend = this.pending.h[state];
+		var _this = this.pending;
+		if(Object.prototype.hasOwnProperty.call(_this.h,state)) {
+			delete(_this.h[state]);
+		}
+		if(pend == null || new Date().getTime() - pend.createdAt > 600000) {
+			this.showError(res,"Invalid or expired login state");
+			return;
+		}
+		this.ensureDiscovery(function(disc) {
+			if(disc == null) {
+				_gthis.showError(res,"OIDC discovery failed");
+				return;
+			}
+			var params = [{ k : "grant_type", v : "authorization_code"},{ k : "code", v : code},{ k : "redirect_uri", v : pend.redirectUri},{ k : "client_id", v : _gthis.config.clientId},{ k : "client_secret", v : _gthis.config.clientSecret},{ k : "code_verifier", v : pend.verifier}];
+			var result = new Array(params.length);
+			var _g = 0;
+			var _g1 = params.length;
+			while(_g < _g1) {
+				var i = _g++;
+				var p = params[i];
+				result[i] = "" + encodeURIComponent(p.k) + "=" + encodeURIComponent(p.v);
+			}
+			var body = result.join("&");
+			var headers = { "content-type" : "application/x-www-form-urlencoded", "content-length" : "" + js_node_buffer_Buffer.byteLength(body), "accept" : "application/json"};
+			_gthis.httpJson("POST",disc.token_endpoint,headers,body,function(tok) {
+				if(tok == null || tok.id_token == null) {
+					_gthis.showError(res,"Token exchange failed");
+					return;
+				}
+				_gthis.verifyIdToken(disc,tok.id_token,pend.nonce,function(claims) {
+					if(claims == null) {
+						_gthis.showError(res,"ID token validation failed");
+						return;
+					}
+					_gthis.maybeUserinfo(disc,tok,claims,function(merged) {
+						_gthis.finishLogin(merged,res);
+					});
+				});
+			});
+		});
+	}
+	,logout: function(req,res) {
+		var id = this.getCookie(req,"synctube_session");
+		if(id != null) {
+			var _this = this.sessions;
+			if(Object.prototype.hasOwnProperty.call(_this.h,id)) {
+				delete(_this.h[id]);
+			}
+		}
+		this.clearSessionCookie(res);
+		tools_HttpServerTools.redirect(res,"/");
+	}
+	,resolveSession: function(req) {
+		var id = this.getCookie(req,"synctube_session");
+		if(id == null) {
+			return null;
+		}
+		var s = this.sessions.h[id];
+		if(s == null) {
+			return null;
+		}
+		if(s.exp < new Date().getTime()) {
+			var _this = this.sessions;
+			if(Object.prototype.hasOwnProperty.call(_this.h,id)) {
+				delete(_this.h[id]);
+			}
+			return null;
+		}
+		return { name : s.name, isAdmin : s.isAdmin};
+	}
+	,finishLogin: function(claims,res) {
+		var name = this.pickName(claims);
+		var isAdmin = this.isAdminFromClaims(claims);
+		var sessionId = js_node_Crypto.randomBytes(32).toString("hex");
+		var this1 = this.sessions;
+		var v = { name : name, isAdmin : isAdmin, exp : new Date().getTime() + 604800000};
+		this1.h[sessionId] = v;
+		this.setSessionCookie(res,sessionId);
+		tools_HttpServerTools.redirect(res,"/");
+	}
+	,verifyIdToken: function(disc,idToken,nonce,cb) {
+		var _gthis = this;
+		var parts = idToken.split(".");
+		if(parts.length != 3) {
+			cb(null);
+			return;
+		}
+		var header;
+		try {
+			header = JSON.parse(js_node_buffer_Buffer.from(parts[0],"base64url").toString("utf8"));
+		} catch( _g ) {
+			header = null;
+		}
+		var payload;
+		try {
+			payload = JSON.parse(js_node_buffer_Buffer.from(parts[1],"base64url").toString("utf8"));
+		} catch( _g ) {
+			payload = null;
+		}
+		if(header == null || payload == null) {
+			cb(null);
+			return;
+		}
+		if(!this.validateClaims(disc,payload,nonce)) {
+			cb(null);
+			return;
+		}
+		var alg = header.alg;
+		if(alg == null) {
+			cb(null);
+			return;
+		}
+		var signingInput = "" + parts[0] + "." + parts[1];
+		var sig = js_node_buffer_Buffer.from(parts[2],"base64url");
+		if(StringTools.startsWith(alg,"HS")) {
+			cb(this.verifyHmac(alg,signingInput,sig) ? payload : null);
+			return;
+		}
+		var tryVerify = null;
+		tryVerify = function(retried) {
+			_gthis.ensureJwks(disc,function(keys) {
+				if(keys == null) {
+					cb(null);
+					return;
+				}
+				var jwk = _gthis.findKey(keys,header.kid);
+				if(jwk == null) {
+					if(!retried) {
+						_gthis.jwks = null;
+						tryVerify(true);
+						return;
+					}
+					cb(null);
+					return;
+				}
+				cb(_gthis.verifyAsymmetric(alg,jwk,signingInput,sig) ? payload : null);
+			});
+		};
+		tryVerify(false);
+	}
+	,validateClaims: function(disc,payload,nonce) {
+		if(payload.iss != disc.issuer) {
+			return false;
+		}
+		var aud = payload.aud;
+		if(!(((aud) instanceof Array) ? aud.indexOf(this.config.clientId) != -1 : aud == this.config.clientId)) {
+			return false;
+		}
+		if(payload.azp != null && payload.azp != this.config.clientId) {
+			return false;
+		}
+		var exp = payload.exp;
+		if(exp == null || exp + 60 < new Date().getTime() / 1000) {
+			return false;
+		}
+		if(nonce != null && payload.nonce != nonce) {
+			return false;
+		}
+		return true;
+	}
+	,verifyHmac: function(alg,signingInput,sig) {
+		try {
+			var hmac = js_node_Crypto.createHmac("sha" + HxOverrides.substr(alg,2,null),this.config.clientSecret);
+			hmac.update(signingInput);
+			var expected = hmac.digest();
+			if(expected.length != sig.length) {
+				return false;
+			}
+			return js_node_Crypto.timingSafeEqual(expected,sig);
+		} catch( _g ) {
+			return false;
+		}
+	}
+	,verifyAsymmetric: function(alg,jwk,signingInput,sig) {
+		try {
+			var crypto = js_node_Crypto;
+			var keyObj = crypto.createPublicKey({ key : jwk, format : "jwk"});
+			var verifier = crypto.createVerify("sha" + HxOverrides.substr(alg,2,null));
+			verifier.update(signingInput);
+			verifier.end();
+			var key = StringTools.startsWith(alg,"ES") ? { key : keyObj, dsaEncoding : "ieee-p1363"} : StringTools.startsWith(alg,"PS") ? { key : keyObj, padding : crypto.constants.RSA_PKCS1_PSS_PADDING, saltLength : crypto.constants.RSA_PSS_SALTLEN_DIGEST} : keyObj;
+			return verifier.verify(key,sig);
+		} catch( _g ) {
+			return false;
+		}
+	}
+	,findKey: function(keys,kid) {
+		if(kid != null) {
+			var _g = 0;
+			while(_g < keys.length) {
+				var key = keys[_g];
+				++_g;
+				if(key.kid == kid) {
+					return key;
+				}
+			}
+			return null;
+		}
+		if(keys.length == 1) {
+			return keys[0];
+		} else {
+			return null;
+		}
+	}
+	,maybeUserinfo: function(disc,tok,claims,cb) {
+		if(disc.userinfo_endpoint == null || tok.access_token == null || !(this.config.groupClaim != null && this.config.groupClaim.length > 0 && Reflect.field(claims,this.config.groupClaim) == null)) {
+			cb(claims);
+			return;
+		}
+		this.httpJson("GET",disc.userinfo_endpoint,{ "authorization" : "Bearer " + Std.string(tok.access_token)},null,function(info) {
+			if(info != null) {
+				var _g = 0;
+				var _g1 = Reflect.fields(info);
+				while(_g < _g1.length) {
+					var field = _g1[_g];
+					++_g;
+					if(Reflect.field(claims,field) == null) {
+						claims[field] = Reflect.field(info,field);
+					}
+				}
+			}
+			cb(claims);
+		});
+	}
+	,pickName: function(claims) {
+		var candidates = ["preferred_username","name","nickname","email","sub"];
+		if(this.config.usernameClaim != null && this.config.usernameClaim.length > 0) {
+			candidates.unshift(this.config.usernameClaim);
+		}
+		var _g = 0;
+		while(_g < candidates.length) {
+			var value = Reflect.field(claims,candidates[_g++]);
+			if(value == null) {
+				continue;
+			}
+			var name = this.sanitizeName(Std.string(value));
+			if(name.length > 0) {
+				return name;
+			}
+		}
+		return "User";
+	}
+	,isAdminFromClaims: function(claims) {
+		if(this.config.groupClaim == null || this.config.groupClaim.length == 0) {
+			return false;
+		}
+		var adminValues = this.config.adminValues;
+		var adminValues1 = adminValues != null ? adminValues : [];
+		if(adminValues1.length == 0) {
+			return false;
+		}
+		var raw = Reflect.field(claims,this.config.groupClaim);
+		if(raw == null) {
+			return false;
+		}
+		var values;
+		if(((raw) instanceof Array)) {
+			var _g = [];
+			var _g1 = 0;
+			var _g2 = raw;
+			while(_g1 < _g2.length) _g.push(Std.string(_g2[_g1++]));
+			values = _g;
+		} else {
+			values = [Std.string(raw)];
+		}
+		var _g = 0;
+		while(_g < values.length) if(adminValues1.indexOf(values[_g++]) != -1) {
+			return true;
+		}
+		return false;
+	}
+	,sanitizeName: function(name) {
+		name = js_lib_NativeStringTools.replace(StringTools.trim(name),this.matchHtmlChars.r,"");
+		if(name.length > this.maxLoginLength) {
+			name = HxOverrides.substr(name,0,this.maxLoginLength);
+		}
+		return StringTools.trim(name);
+	}
+	,ensureDiscovery: function(cb) {
+		var _gthis = this;
+		if(this.discovery != null) {
+			cb(this.discovery);
+			return;
+		}
+		var base = this.config.issuer;
+		if(StringTools.endsWith(base,"/")) {
+			base = HxOverrides.substr(base,0,base.length - 1);
+		}
+		this.httpJson("GET","" + base + "/.well-known/openid-configuration",null,null,function(json) {
+			if(json == null || json.authorization_endpoint == null || json.token_endpoint == null || json.issuer == null) {
+				cb(null);
+				return;
+			}
+			_gthis.discovery = json;
+			cb(_gthis.discovery);
+		});
+	}
+	,ensureJwks: function(disc,cb) {
+		var _gthis = this;
+		if(this.jwks != null) {
+			cb(this.jwks);
+			return;
+		}
+		if(disc.jwks_uri == null) {
+			cb(null);
+			return;
+		}
+		this.httpJson("GET",disc.jwks_uri,null,null,function(json) {
+			if(json == null || json.keys == null) {
+				cb(null);
+				return;
+			}
+			_gthis.jwks = json.keys;
+			cb(_gthis.jwks);
+		});
+	}
+	,httpJson: function(method,urlStr,headers,body,cb) {
+		var url;
+		try {
+			url = new js_node_url_URL(urlStr);
+		} catch( _g ) {
+			cb(null);
+			return;
+		}
+		var options = { method : method, hostname : url.hostname, path : url.pathname + url.search, headers : headers != null ? headers : { }};
+		if(url.port != null && url.port != "") {
+			options.port = Std.parseInt(url.port);
+		}
+		var transport = url.protocol == "https:" ? js_node_Https : js_node_Http;
+		var request = transport.request(options,function(res) {
+			var chunks = [];
+			res.on("data",function(chunk) {
+				return chunks.push(chunk);
+			});
+			return res.on("end",function() {
+				var text = js_node_buffer_Buffer.concat(chunks).toString();
+				if(res.statusCode >= 400) {
+					cb(null);
+					return;
+				}
+				var cb1 = cb;
+				var request;
+				try {
+					request = JSON.parse(text);
+				} catch( _g ) {
+					request = null;
+				}
+				cb1(request);
+			});
+		});
+		request.on("error",function(e) {
+			cb(null);
+		});
+		if(body != null) {
+			request.write(body);
+		}
+		request.end();
+	}
+	,redirectUri: function(req) {
+		if(this.config.redirectUri != null && this.config.redirectUri.length > 0) {
+			return this.config.redirectUri;
+		}
+		var host = req.headers["host"];
+		return "" + this.requestProtocol(req) + "://" + host + "/auth/callback";
+	}
+	,requestProtocol: function(req) {
+		var forwarded = req.headers["x-forwarded-proto"];
+		if(forwarded != null) {
+			return StringTools.trim(forwarded.split(",")[0]);
+		}
+		if(this.isHttps) {
+			return "https";
+		} else {
+			return "http";
+		}
+	}
+	,scopes: function() {
+		var s = this.config.scopes;
+		if(s == null || s.length == 0) {
+			return "openid profile";
+		}
+		if(s.indexOf("openid") != -1) {
+			return s;
+		} else {
+			return "openid " + s;
+		}
+	}
+	,setSessionCookie: function(res,id) {
+		var cookie = "synctube_session" + "=" + id + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + 604800;
+		if(this.isHttps) {
+			cookie += "; Secure";
+		}
+		res.setHeader("set-cookie",cookie);
+	}
+	,clearSessionCookie: function(res) {
+		var cookie = "synctube_session" + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+		if(this.isHttps) {
+			cookie += "; Secure";
+		}
+		res.setHeader("set-cookie",cookie);
+	}
+	,getCookie: function(req,name) {
+		var header = req.headers["cookie"];
+		if(header == null) {
+			return null;
+		}
+		var _g = 0;
+		var _g1 = header.split(";");
+		while(_g < _g1.length) {
+			var pair = StringTools.trim(_g1[_g++]);
+			var i = pair.indexOf("=");
+			if(i < 0) {
+				continue;
+			}
+			if(HxOverrides.substr(pair,0,i) == name) {
+				return HxOverrides.substr(pair,i + 1,null);
+			}
+		}
+		return null;
+	}
+	,prunePending: function() {
+		var limit = new Date().getTime() - 600000;
+		var h = this.pending.h;
+		var _g_keys = Object.keys(h);
+		var _g_length = _g_keys.length;
+		var _g_current = 0;
+		while(_g_current < _g_length) {
+			var key = _g_keys[_g_current++];
+			if(h[key].createdAt < limit) {
+				var _this = this.pending;
+				if(Object.prototype.hasOwnProperty.call(_this.h,key)) {
+					delete(_this.h[key]);
+				}
+			}
+		}
+	}
+	,showError: function(res,msg) {
+		haxe_Log.trace("OIDC: " + msg,{ fileName : "src/server/Oidc.hx", lineNumber : 430, className : "server.Oidc", methodName : "showError"});
+		res.statusCode = 400;
+		res.setHeader("content-type","text/html");
+		res.end("<p>" + StringTools.htmlEscape(msg,true) + "</p><p><a href=\"/\">Back</a></p>");
 	}
 };
 var server_Utils = function() { };

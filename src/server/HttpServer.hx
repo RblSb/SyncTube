@@ -144,6 +144,20 @@ class HttpServer {
 			return;
 		}
 
+		if (req.method == "GET" && main.oidc != null) {
+			switch pathname {
+				case "/auth/login":
+					main.oidc.beginLogin(req, res);
+					return;
+				case "/auth/callback":
+					main.oidc.handleCallback(req, res);
+					return;
+				case "/auth/logout":
+					main.oidc.logout(req, res);
+					return;
+			}
+		}
+
 		if (pathname == "/proxy") {
 			if (!enableProxy) {
 				sendText(res, 400, "Proxy error: bad request");
