@@ -7437,6 +7437,21 @@ var server_cache_YtdlpCache = function(main,cache) {
 	this.cache = cache;
 };
 server_cache_YtdlpCache.__name__ = "server.cache.YtdlpCache";
+server_cache_YtdlpCache.validateUrl = function(url) {
+	var parsed;
+	try {
+		parsed = new js_node_url_URL(StringTools.trim(url));
+	} catch( _g ) {
+		return null;
+	}
+	if(parsed.protocol != "http:" && parsed.protocol != "https:") {
+		return null;
+	}
+	if(server_HttpProxy.isPrivateHost(parsed.hostname)) {
+		return null;
+	}
+	return parsed.href;
+};
 server_cache_YtdlpCache.prototype = {
 	checkYtDeps: function() {
 		try {
@@ -7449,9 +7464,9 @@ server_cache_YtdlpCache.prototype = {
 	}
 	,checkUpdate: function() {
 		this.ytDlp.execAsync("",{ updateTo : this.main.config.ytDlp.channel, onData : function(d) {
-			haxe_Log.trace(d,{ fileName : "src/server/cache/YtdlpCache.hx", lineNumber : 43, className : "server.cache.YtdlpCache", methodName : "checkUpdate"});
+			haxe_Log.trace(d,{ fileName : "src/server/cache/YtdlpCache.hx", lineNumber : 45, className : "server.cache.YtdlpCache", methodName : "checkUpdate"});
 		}}).catch(function(e) {
-			haxe_Log.trace(e,{ fileName : "src/server/cache/YtdlpCache.hx", lineNumber : 46, className : "server.cache.YtdlpCache", methodName : "checkUpdate"});
+			haxe_Log.trace(e,{ fileName : "src/server/cache/YtdlpCache.hx", lineNumber : 48, className : "server.cache.YtdlpCache", methodName : "checkUpdate"});
 		});
 	}
 	,cleanInputFiles: function(prefix) {
@@ -7473,7 +7488,11 @@ server_cache_YtdlpCache.prototype = {
 		if(useCookies == null) {
 			useCookies = false;
 		}
-		return this.ytDlp.getInfoAsync(url,{ cookies : useCookies ? this.getCookiesPathOrNull() : null, additionalOptions : this.ytExtraOptions()});
+		var tmp = server_cache_YtdlpCache.validateUrl(url);
+		if(tmp == null) {
+			return Promise.reject("Blocked or invalid URL: " + url);
+		}
+		return this.ytDlp.getInfoAsync(tmp,{ useExtractors : ["default","-generic"], cookies : useCookies ? this.getCookiesPathOrNull() : null, additionalOptions : this.ytExtraOptions()});
 	}
 	,getCookiesPathOrNull: function() {
 		var cookiesPath = "" + this.main.userDir + "/cookies.txt";
@@ -7487,7 +7506,14 @@ server_cache_YtdlpCache.prototype = {
 		return ["--no-js-runtimes","--js-runtimes",this.main.config.ytDlp.jsRuntime];
 	}
 	,checkUrlSupported: function(url,callback) {
-		var $process = this.ytDlp.exec(url,{ useExtractors : ["default","-generic"], simulate : true, quiet : true, socketTimeout : 5, extractorRetries : 0});
+		var tmp = server_cache_YtdlpCache.validateUrl(url);
+		if(tmp != null) {
+			url = tmp;
+		} else {
+			callback(false);
+			return null;
+		}
+		var $process = this.ytDlp.exec(tmp,{ useExtractors : ["default","-generic"], simulate : true, quiet : true, socketTimeout : 5, extractorRetries : 0});
 		var done = false;
 		$process.on("close",function(code,_signal) {
 			if(!done) {
@@ -7504,7 +7530,12 @@ server_cache_YtdlpCache.prototype = {
 		return $process;
 	}
 	,download: function(url,options,handlers) {
-		var $process = this.ytDlp.exec(url,options);
+		var tmp = server_cache_YtdlpCache.validateUrl(url);
+		if(tmp == null) {
+			handlers.onError("Blocked or invalid URL: " + url);
+			return null;
+		}
+		var $process = this.ytDlp.exec(tmp,options);
 		var stderr = "";
 		var done = false;
 		$process.stderr.on("data",function(d) {
@@ -7537,8 +7568,15 @@ server_cache_YtdlpCache.prototype = {
 	,cacheVideo: function(client,url,cb) {
 		var _gthis = this;
 		var clientName = client.name;
+		var tmp = server_cache_YtdlpCache.validateUrl(url);
+		if(tmp != null) {
+			url = tmp;
+		} else {
+			this.log(clientName,"Blocked or invalid URL: " + url);
+			return;
+		}
 		var outName = this.deriveOutName(url);
-		haxe_Log.trace("Caching " + url + " to " + outName + "...",{ fileName : "src/server/cache/YtdlpCache.hx", lineNumber : 128, className : "server.cache.YtdlpCache", methodName : "cacheVideo"});
+		haxe_Log.trace("Caching " + url + " to " + outName + "...",{ fileName : "src/server/cache/YtdlpCache.hx", lineNumber : 151, className : "server.cache.YtdlpCache", methodName : "cacheVideo"});
 		var cb1 = cb;
 		var tmp = this.cache.getFileUrl(outName);
 		cb1.onResolved(tmp);
@@ -7569,7 +7607,7 @@ server_cache_YtdlpCache.prototype = {
 				_gthis.log(clientName,_gthis.cache.notEnoughSpaceErrorText);
 				return;
 			}
-			$process = _gthis.download(url,{ output : "" + _gthis.cache.cacheDir + "/" + inName, remuxVideo : "mp4", additionalOptions : _gthis.ytExtraOptions(), cookies : useCookies ? _gthis.getCookiesPathOrNull() : null, forceIpv4 : true, socketTimeout : 5, extractorRetries : 0},{ onProgress : function(p) {
+			$process = _gthis.download(url,{ output : "" + _gthis.cache.cacheDir + "/" + inName, remuxVideo : "mp4", useExtractors : ["default","-generic"], additionalOptions : _gthis.ytExtraOptions(), cookies : useCookies ? _gthis.getCookiesPathOrNull() : null, forceIpv4 : true, socketTimeout : 5, extractorRetries : 0},{ onProgress : function(p) {
 				if(canceled) {
 					return;
 				}

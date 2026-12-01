@@ -4,6 +4,8 @@ import haxe.io.Path;
 import js.lib.Promise;
 import js.node.ChildProcess;
 import js.node.child_process.ChildProcess as ChildProcessObject;
+import js.node.url.URL;
+import server.HttpProxy;
 import sys.FileSystem;
 import ytdlp_nodejs.ArgsOptions;
 import ytdlp_nodejs.VideoInfo;
@@ -55,8 +57,17 @@ class YtdlpCache {
 		}
 	}
 
+	public static function validateUrl(url:String):Null<String> {
+		final parsed = try new URL(url.trim()) catch (e) return null;
+		if (parsed.protocol != "http:" && parsed.protocol != "https:") return null;
+		if (HttpProxy.isPrivateHost(parsed.hostname)) return null;
+		return parsed.href;
+	}
+
 	public function getInfoAsync(url:String, useCookies = false):Promise<VideoInfo> {
+		url = validateUrl(url) ?? return Promise.reject('Blocked or invalid URL: $url');
 		return cast ytDlp.getInfoAsync(url, cast {
+			useExtractors: ["default", "-generic"],
 			cookies: useCookies ? getCookiesPathOrNull() : null,
 			additionalOptions: ytExtraOptions(),
 		});
@@ -75,7 +86,11 @@ class YtdlpCache {
 		Runs `yt-dlp <url> --ies default,-generic` to check if a site-specific
 		extractor handles the url. Returns the process so it can be killed on cancel.
 	**/
-	public function checkUrlSupported(url:String, callback:(supported:Bool) -> Void):ChildProcessObject {
+	public function checkUrlSupported(url:String, callback:(supported:Bool) -> Void):Null<ChildProcessObject> {
+		url = validateUrl(url) ?? {
+			callback(false);
+			return null;
+		};
 		final process:ChildProcessObject = ytDlp.exec(url, {
 			useExtractors: ["default", "-generic"],
 			simulate: true,
@@ -98,7 +113,11 @@ class YtdlpCache {
 		Spawns yt-dlp as a manual process and wires progress/completion to `handlers`.
 		Returns the process so the caller can kill it on cancel.
 	**/
-	public function download(url:String, options:ArgsOptions, handlers:YtdlpHandlers):ChildProcessObject {
+	public function download(url:String, options:ArgsOptions, handlers:YtdlpHandlers):Null<ChildProcessObject> {
+		url = validateUrl(url) ?? {
+			handlers.onError('Blocked or invalid URL: $url');
+			return null;
+		};
 		final process:ChildProcessObject = ytDlp.exec(url, options);
 		var stderr = "";
 		var done = false;
@@ -124,6 +143,10 @@ class YtdlpCache {
 	**/
 	public function cacheVideo(client:Client, url:String, cb:CacheCallbacks):Void {
 		final clientName = client.name;
+		url = validateUrl(url) ?? {
+			log(clientName, 'Blocked or invalid URL: $url');
+			return;
+		};
 		final outName = deriveOutName(url);
 		trace('Caching $url to $outName...');
 		cb.onResolved(cache.getFileUrl(outName));
@@ -155,6 +178,7 @@ class YtdlpCache {
 			process = download(url, {
 				output: '${cache.cacheDir}/$inName',
 				remuxVideo: "mp4",
+				useExtractors: ["default", "-generic"],
 				additionalOptions: ytExtraOptions(),
 				cookies: useCookies ? getCookiesPathOrNull() : null,
 				forceIpv4: true,
