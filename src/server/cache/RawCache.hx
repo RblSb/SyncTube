@@ -28,7 +28,7 @@ class RawCache {
 	}
 
 	public function cacheRawVideo(client:Client, url:String, cb:CacheCallbacks) {
-		final isM3U8 = url.contains(".m3u8");
+		final isM3U8 = url.toLowerCase().contains(".m3u8");
 		final ext = isM3U8 ? "m3u8" : "mp4";
 
 		final matchName = ~/^([^:?#\\\/\.]+)\.(.+)/;
@@ -90,7 +90,8 @@ class RawCache {
 		final useProxy = main.config.enableProxy;
 		var canceled = false;
 		if (cb.registerCancel != null) cb.registerCancel(() -> canceled = true);
-		downloadM3u8Playlist(client, url, useProxy, (playlist, totalSize, segments) -> {
+		downloadM3u8Playlist(client, url, useProxy, (playlist, totalSize, segments, duration) ->
+		{
 			if (canceled) return;
 			// only playlist file donwloaded
 			if (useProxy) totalSize = playlist.length;
@@ -100,6 +101,9 @@ class RawCache {
 				cb.onError();
 				return;
 			}
+
+			if (duration > 0 && Math.isFinite(duration) && cb.onMetadata != null)
+				cb.onMetadata(null, duration);
 
 			if (useProxy) {
 				File.saveContent('${cache.cacheDir}/$outName', playlist);
@@ -186,7 +190,8 @@ class RawCache {
 		client:Client,
 		url:String,
 		useProxy:Bool,
-		onSuccess:(playlist:String, totalSize:Int, segments:Array<Segment>) -> Void,
+		onSuccess:(playlist:String, totalSize:Int, segments:Array<Segment>, duration:Float) ->
+			Void,
 		onError:(err:String) -> Void
 	) {
 		final options:HttpsRequestOptions = {
@@ -205,6 +210,12 @@ class RawCache {
 				}
 			}
 
+			if (res.statusCode < 200 || res.statusCode >= 300) {
+				res.resume();
+				onError('Playlist request failed: HTTP ${res.statusCode}');
+				return;
+			}
+
 			final body:Array<Any> = [];
 			res.on("data", chunk -> body.push(chunk));
 			res.on("end", () -> {
@@ -218,10 +229,15 @@ class RawCache {
 
 					final baseUrl = url.substring(0, url.lastIndexOf("/") + 1);
 					final segments:Array<Segment> = [];
+					var duration = 0.0;
 
 					final lines = content.split("\n");
 					for (lineI => line in lines) {
 						final line = line.trim();
+						if (line.startsWith("#EXTINF:")) {
+							duration += Std.parseFloat(line.substr("#EXTINF:".length));
+							continue;
+						}
 						if (line.length == 0) continue;
 						if (line.startsWith("#")) continue;
 						final segmentUrl = !line.contains("://") ? baseUrl + line : line;
@@ -244,7 +260,7 @@ class RawCache {
 						return;
 					}
 					if (useProxy) {
-						onSuccess(lines.join("\n"), 0, segments);
+						onSuccess(lines.join("\n"), 0, segments, duration);
 						return;
 					}
 
@@ -257,7 +273,7 @@ class RawCache {
 							onError("Failed to get segment sizes: no content-length");
 							return;
 						}
-						onSuccess(lines.join("\n"), totalSize, segments);
+						onSuccess(lines.join("\n"), totalSize, segments, duration);
 					});
 					req.on("error", (err) -> {
 						onError("Request error: failed to get segment sizes");
