@@ -32,7 +32,7 @@ class Cache {
 		isYtReady = ytdlpCache.checkYtDeps();
 		if (isYtReady) {
 			ytdlpCache.cleanInputFiles();
-			ytdlpCache.checkUpdate();
+			if (!main.isNoState) ytdlpCache.checkUpdate();
 		}
 	}
 

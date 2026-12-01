@@ -188,14 +188,17 @@ class TestServer extends Test {
 			}).then(arr -> {
 				Assert.equals(SetLeader, arr[0].type);
 				Assert.equals(SetTime, arr[1].type);
-				client.send({
+				final p = client.messages(2);
+				client.ws.send(Json.stringify({
 					type: SetLeader,
 					setLeader: {
 						clientName: ""
 					}
-				});
-			}).then(data -> {
-				Assert.equals(SetLeader, data.type);
+				}), null);
+				p;
+			}).then(arr -> {
+				Assert.equals(SetLeader, arr[0].type);
+				Assert.equals(Play, arr[1].type);
 				Timer.delay(() -> {
 					client2.send({type: GetTime});
 					client2.send({

@@ -156,7 +156,9 @@ class Main {
 		function preparePort():Void {
 			Utils.isPortFree(port, isFree -> {
 				if (!isFree && attempts > 0) {
-					trace('Warning: port $port is already in use. Changed to ${port + 1}');
+					if (!isNoState) {
+						trace('Warning: port $port is already in use. Changed to ${port + 1}');
+					}
 					attempts--;
 					port++;
 					preparePort();
@@ -186,16 +188,18 @@ class Main {
 		final port = getPort(protocol);
 		final colonPort = isDefaultPort() ? "" : ':$port';
 
-		trace('Local: $protocol://$localIp$colonPort');
-		if (config.localNetworkOnly) {
-			trace("Global network is disabled in config");
-		} else {
-			if (!isNoState) Utils.getGlobalIp(ip -> {
-				final isIp6 = ip.contains(":");
-				if (isIp6) ip = '[$ip]';
-				globalIp = ip;
-				trace('Global: $protocol://$globalIp$colonPort');
-			});
+		if (!isNoState) {
+			trace('Local: $protocol://$localIp$colonPort');
+			if (config.localNetworkOnly) {
+				trace("Global network is disabled in config");
+			} else {
+				Utils.getGlobalIp(ip -> {
+					final isIp6 = ip.contains(":");
+					if (isIp6) ip = '[$ip]';
+					globalIp = ip;
+					trace('Global: $protocol://$globalIp$colonPort');
+				});
+			}
 		}
 
 		final dir = '$rootDir/res';
