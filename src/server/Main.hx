@@ -206,7 +206,6 @@ class Main {
 		final httpServer = new HttpServer(this, {
 			dir: dir,
 			customDir: '$userDir/res',
-			allowLocalRequests: config.localAdmins,
 			enableCORS: config.enableCORS,
 			enableProxy: config.enableProxy,
 			cache: cache,
@@ -429,12 +428,25 @@ class Main {
 	}
 
 	function clientIp(req:IncomingMessage):String {
-		if (config.allowProxyIps) {
+		final remote = req.socket.remoteAddress;
+		if (config.allowProxyIps && remote != null && HttpProxy.isPrivateHost(remote)) {
 			final forwarded:String = req.headers["x-forwarded-for"];
-			if (forwarded == null || forwarded.length == 0) return req.socket.remoteAddress;
-			return forwarded.split(",")[0].trim();
+			if (forwarded != null && forwarded.length > 0) {
+				final parts = forwarded.split(",");
+				var fallback:Null<String> = null;
+				var i = parts.length - 1;
+				while (i >= 0) {
+					final ip = parts[i].trim();
+					if (ip.length > 0) {
+						if (fallback == null) fallback = ip;
+						if (!HttpProxy.isPrivateHost(ip)) return ip;
+					}
+					i--;
+				}
+				if (fallback != null) return fallback;
+			}
 		}
-		return req.socket.remoteAddress;
+		return remote;
 	}
 
 	public function addAdmin(name:String, password:String):Void {
@@ -515,10 +527,8 @@ class Main {
 		final id = freeIds.length > 0 ? freeIds.shift() : clients.length;
 		final name = 'Guest ${id + 1}';
 		trace(Date.now().toString(), '$name connected ($ip)');
-		final isAdmin = config.localAdmins && req.socket.localAddress == ip;
 		final client = new Client(ws, req, id, name, 0);
 		client.uuid = uuid;
-		client.isAdmin = isAdmin;
 		clients.push(client);
 		ws.on("pong", () -> client.isAlive = true);
 		onMessage(client, {
@@ -565,11 +575,24 @@ class Main {
 		return js.Syntax.strictEq(Reflect.field(data, t), null);
 	}
 
+	function sanitizeEventForLog(data:WsEvent):WsEvent {
+		if (data.type != Login || data.login == null || data.login.passHash == null) return
+			data;
+		return {
+			type: data.type,
+			login: {
+				clientName: data.login.clientName,
+				clients: data.login.clients,
+				isUnknownClient: data.login.isUnknownClient,
+			}
+		};
+	}
+
 	function onMessage(client:Client, data:WsEvent, internal:Bool):Void {
 		logger.log({
 			clientName: client.name,
 			clientGroup: client.group.toInt(),
-			event: data,
+			event: sanitizeEventForLog(data),
 			time: Date.now().toString()
 		});
 		switch (data.type) {

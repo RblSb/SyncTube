@@ -32,7 +32,6 @@ typedef VideoData = {
 
 typedef ServerConfig = Config & {
 	serverChatHistory:Int,
-	localAdmins:Bool,
 	allowProxyIps:Bool,
 	localNetworkOnly:Bool,
 	enableCORS:Bool,

@@ -8,7 +8,6 @@
 	"userVideoLimit": 0,
 	"requestLeaderOnPause": false,
 	"unpauseWithoutLeader": false,
-	"localAdmins": true,
 	"allowProxyIps": true,
 	"localNetworkOnly": false,
 	"enableCORS": false,

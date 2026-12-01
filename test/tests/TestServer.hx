@@ -241,14 +241,76 @@ class TestServer extends Test {
 			});
 		}
 	}
+
+	@:timeout(2000)
+	function testClientIpProxyResolution(async:Async) {
+		final server = new Main({loadState: false});
+		server.onServerInited = () -> {
+			final reqFromLocalProxy:Dynamic = {
+				socket: {remoteAddress: "127.0.0.1"},
+				headers: {"x-forwarded-for": "1.1.1.1, 8.8.8.8, 10.0.0.2"}
+			};
+			final reqFromPublic:Dynamic = {
+				socket: {remoteAddress: "8.8.4.4"},
+				headers: {"x-forwarded-for": "127.0.0.1"}
+			};
+
+			// always uses socket.remoteAddress
+			server.config.allowProxyIps = false;
+			Assert.equals("127.0.0.1", server.clientIp(reqFromLocalProxy));
+			Assert.equals("8.8.4.4", server.clientIp(reqFromPublic));
+
+			// trusts XFF only from private/loopback peer and picks rightmost non-private IP
+			server.config.allowProxyIps = true;
+			Assert.equals("8.8.8.8", server.clientIp(reqFromLocalProxy));
+			Assert.equals("8.8.4.4", server.clientIp(reqFromPublic));
+
+			async.done();
+		}
+	}
+
+	@:timeout(2000)
+	function testDumpRedactsPassHash(async:Async) {
+		final server = new Main({loadState: false});
+		server.onServerInited = () -> {
+			server.addAdmin("boss", "secret123");
+			final expectedHash = server.userList.admins[0].hash;
+
+			final client = new FakeClient(server.localIp, server.port);
+			client.message().then(data -> {
+				Assert.equals(Connected, data.type);
+				Assert.isFalse(server.clients[0].isAdmin);
+				return client.send({
+					type: Login,
+					login: {
+						clientName: "boss",
+						passHash: expectedHash
+					}
+				});
+			}).then(data -> {
+				Assert.equals(Login, data.type);
+				Assert.isTrue(server.clients[0].isAdmin);
+				// Dump sends 2 ServerMessages + Dump event
+				client.ws.send(Json.stringify({type: Dump}), null);
+				return client.messages(3);
+			}).then(arr -> {
+				final dumpMsg = arr[2];
+				Assert.equals(Dump, dumpMsg.type);
+				Assert.isFalse(dumpMsg.dump.data.contains(expectedHash));
+				async.done();
+			});
+		}
+	}
 }
 
 class FakeClient {
 	public final ws:WebSocket;
 	public var name = "Unknown";
 
-	public function new(ip:String, port:Int) {
-		ws = new WebSocket('ws://$ip:$port');
+	public function new(ip:String, port:Int, ?headers:Dynamic) {
+		ws = headers == null ? new WebSocket('ws://$ip:$port') : new WebSocket('ws://$ip:$port',
+			cast {
+				headers: headers});
 	}
 
 	public function open() {

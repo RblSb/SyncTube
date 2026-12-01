@@ -4203,18 +4203,14 @@ server_HttpProxy.safeLookup = function(host,opts,cb) {
 		cb(err,addr,fam);
 	});
 };
-var server__$HttpServer_HttpServerConfig = function(dir,customDir,allowLocalRequests,enableCORS,enableProxy,cache) {
+var server__$HttpServer_HttpServerConfig = function(dir,customDir,enableCORS,enableProxy,cache) {
 	this.cache = null;
 	this.enableProxy = false;
 	this.enableCORS = false;
-	this.allowLocalRequests = false;
 	this.customDir = null;
 	this.dir = dir;
 	if(customDir != null) {
 		this.customDir = customDir;
-	}
-	if(allowLocalRequests != null) {
-		this.allowLocalRequests = allowLocalRequests;
 	}
 	if(enableCORS != null) {
 		this.enableCORS = enableCORS;
@@ -4233,11 +4229,9 @@ server__$HttpServer_HttpServerConfig.prototype = {
 var server_HttpServer = function(main,config) {
 	this.uploadingFilesSizes = new haxe_ds_StringMap();
 	this.uploadingFilesLastChunks = new haxe_ds_StringMap();
-	this.allowedLocalFiles = new haxe_ds_StringMap();
 	this.main = main;
 	this.dir = config.dir;
 	this.customDir = config.customDir;
-	this.allowLocalRequests = config.allowLocalRequests;
 	this.enableCORS = config.enableCORS;
 	this.enableProxy = config.enableProxy;
 	this.cache = config.cache;
@@ -4273,7 +4267,7 @@ server_HttpServer.pipeline = function(src,dst,cb) {
 };
 server_HttpServer.onPipelineDone = function(err) {
 	if(err != null && err.code != "ERR_STREAM_PREMATURE_CLOSE") {
-		haxe_Log.trace("Stream error:",{ fileName : "src/server/HttpServer.hx", lineNumber : 588, className : "server.HttpServer", methodName : "onPipelineDone", customParams : [err]});
+		haxe_Log.trace("Stream error:",{ fileName : "src/server/HttpServer.hx", lineNumber : 566, className : "server.HttpServer", methodName : "onPipelineDone", customParams : [err]});
 	}
 };
 server_HttpServer.getMimeType = function(ext) {
@@ -4352,15 +4346,6 @@ server_HttpServer.prototype = {
 		var filePath = pathname == "/setup" ? "" + this.dir + "/setup.html" : this.getPath(this.dir,pathname);
 		var ext = haxe_io_Path.extension(filePath).toLowerCase();
 		res.setHeader("content-type",server_HttpServer.getMimeType(ext));
-		if(this.isLocalRequest(req) || this.allowedLocalFiles.h[pathname]) {
-			if(this.isMediaExtension(ext) && this.serveMedia(req,res,pathname)) {
-				if(!Object.prototype.hasOwnProperty.call(this.allowedLocalFiles.h,pathname) && Lambda.count(this.allowedLocalFiles) >= server_HttpServer.MAX_LAST_CHUNKS) {
-					this.allowedLocalFiles.h = Object.create(null);
-				}
-				this.allowedLocalFiles.h[pathname] = true;
-				return;
-			}
-		}
 		if(!this.isChildOf(this.dir,filePath)) {
 			server_HttpServer.sendText(res,403,"Error getting the file: No access.");
 			return;
@@ -4523,7 +4508,7 @@ server_HttpServer.prototype = {
 			var jsonData = jsonParser.fromJson(body);
 			if(jsonData == null || jsonParser.errors.length > 0) {
 				if(jsonParser.errors.length > 0) {
-					haxe_Log.trace(json2object_ErrorUtils.convertErrorArray(jsonParser.errors),{ fileName : "src/server/HttpServer.hx", lineNumber : 345, className : "server.HttpServer", methodName : "finishSetup"});
+					haxe_Log.trace(json2object_ErrorUtils.convertErrorArray(jsonParser.errors),{ fileName : "src/server/HttpServer.hx", lineNumber : 330, className : "server.HttpServer", methodName : "finishSetup"});
 				}
 				tools_HttpServerTools.json(tools_HttpServerTools.status(res,400),{ success : false, errors : []});
 				return;
@@ -4681,9 +4666,6 @@ server_HttpServer.prototype = {
 			var key = regExp.matched(1);
 			return Lang.get(lang,key);
 		});
-	}
-	,isLocalRequest: function(req) {
-		return this.allowLocalRequests && req.socket.remoteAddress == req.socket.localAddress && req.headers["x-forwarded-for"] == null && req.headers["sec-fetch-site"] != "cross-site";
 	}
 	,readBody: function(req,res,maxSize,onBody) {
 		var _gthis = this;
@@ -4961,7 +4943,7 @@ server_Main.prototype = {
 			}
 		}
 		var dir = "" + this.rootDir + "/res";
-		var httpServer = new server_HttpServer(this,new server__$HttpServer_HttpServerConfig(dir,"" + this.userDir + "/res",this.config.localAdmins,this.config.enableCORS,this.config.enableProxy,this.cache));
+		var httpServer = new server_HttpServer(this,new server__$HttpServer_HttpServerConfig(dir,"" + this.userDir + "/res",this.config.enableCORS,this.config.enableProxy,this.cache));
 		Lang.init("" + dir + "/langs");
 		var server;
 		if(ssl == null) {
@@ -4978,7 +4960,7 @@ server_Main.prototype = {
 					redirectHttpServer.listen(80);
 				} catch( _g ) {
 					var _g1 = haxe_Exception.caught(_g);
-					haxe_Log.trace("Cannot run http server on port 80 for https redirects:",{ fileName : "src/server/Main.hx", lineNumber : 229, className : "server.Main", methodName : "runServer", customParams : [_g1]});
+					haxe_Log.trace("Cannot run http server on port 80 for https redirects:",{ fileName : "src/server/Main.hx", lineNumber : 228, className : "server.Main", methodName : "runServer", customParams : [_g1]});
 				}
 			}
 			server = js_node_Https.createServer({ key : ssl.key, cert : ssl.cert},$bind(httpServer,httpServer.serveFiles));
@@ -5015,10 +4997,10 @@ server_Main.prototype = {
 			return { key : key, cert : cert};
 		}
 		if(!sys_FileSystem.exists(config.sslKeyPemPath)) {
-			haxe_Log.trace("sslKeyPemPath: absolute file path not found: " + config.sslKeyPemPath,{ fileName : "src/server/Main.hx", lineNumber : 267, className : "server.Main", methodName : "getSslConfig"});
+			haxe_Log.trace("sslKeyPemPath: absolute file path not found: " + config.sslKeyPemPath,{ fileName : "src/server/Main.hx", lineNumber : 266, className : "server.Main", methodName : "getSslConfig"});
 		}
 		if(!sys_FileSystem.exists(config.sslCertPemPath)) {
-			haxe_Log.trace("sslCertPemPath: absolute file path not found: " + config.sslCertPemPath,{ fileName : "src/server/Main.hx", lineNumber : 269, className : "server.Main", methodName : "getSslConfig"});
+			haxe_Log.trace("sslCertPemPath: absolute file path not found: " + config.sslCertPemPath,{ fileName : "src/server/Main.hx", lineNumber : 268, className : "server.Main", methodName : "getSslConfig"});
 		}
 		return null;
 	}
@@ -5078,7 +5060,7 @@ server_Main.prototype = {
 			var field = _g1[_g];
 			++_g;
 			if(Reflect.field(config,field) == null) {
-				haxe_Log.trace("Warning: config field \"" + field + "\" is unknown",{ fileName : "src/server/Main.hx", lineNumber : 315, className : "server.Main", methodName : "getUserConfig"});
+				haxe_Log.trace("Warning: config field \"" + field + "\" is unknown",{ fileName : "src/server/Main.hx", lineNumber : 314, className : "server.Main", methodName : "getUserConfig"});
 			}
 			config[field] = Reflect.field(customConfig,field);
 		}
@@ -5097,14 +5079,14 @@ server_Main.prototype = {
 			var emote = _g1[_g];
 			++_g;
 			if(emoteCopies_h[emote.name]) {
-				haxe_Log.trace("Warning: emote name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 323, className : "server.Main", methodName : "getUserConfig"});
+				haxe_Log.trace("Warning: emote name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 322, className : "server.Main", methodName : "getUserConfig"});
 			}
 			emoteCopies_h[emote.name] = true;
 			if(!this.verbose) {
 				continue;
 			}
 			if(emoteCopies_h[emote.image]) {
-				haxe_Log.trace("Warning: emote url of name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 327, className : "server.Main", methodName : "getUserConfig"});
+				haxe_Log.trace("Warning: emote url of name \"" + emote.name + "\" has copy",{ fileName : "src/server/Main.hx", lineNumber : 326, className : "server.Main", methodName : "getUserConfig"});
 			}
 			emoteCopies_h[emote.image] = true;
 		}
@@ -5145,7 +5127,7 @@ server_Main.prototype = {
 		js_node_Fs.writeFileSync("" + this.userDir + "/users.json",JSON.stringify({ admins : users1, bans : _g, salt : users.salt},null,"\t"));
 	}
 	,saveState: function() {
-		haxe_Log.trace("Saving state...",{ fileName : "src/server/Main.hx", lineNumber : 365, className : "server.Main", methodName : "saveState"});
+		haxe_Log.trace("Saving state...",{ fileName : "src/server/Main.hx", lineNumber : 364, className : "server.Main", methodName : "saveState"});
 		var json = JSON.stringify(this.getCurrentState(),null,"\t");
 		js_node_Fs.writeFileSync(this.statePath,json);
 		this.writeUsers(this.userList);
@@ -5160,7 +5142,7 @@ server_Main.prototype = {
 		if(!sys_FileSystem.exists(this.statePath)) {
 			return;
 		}
-		haxe_Log.trace("Loading state...",{ fileName : "src/server/Main.hx", lineNumber : 389, className : "server.Main", methodName : "loadState"});
+		haxe_Log.trace("Loading state...",{ fileName : "src/server/Main.hx", lineNumber : 388, className : "server.Main", methodName : "loadState"});
 		var state = JSON.parse(js_node_Fs.readFileSync(this.statePath,{ encoding : "utf8"}));
 		if(state.flashbacks == null) {
 			state.flashbacks = [];
@@ -5186,7 +5168,7 @@ server_Main.prototype = {
 	}
 	,logError: function(type,data) {
 		this.cache.removeOlderCache(1048576);
-		haxe_Log.trace(type,{ fileName : "src/server/Main.hx", lineNumber : 413, className : "server.Main", methodName : "logError", customParams : [data]});
+		haxe_Log.trace(type,{ fileName : "src/server/Main.hx", lineNumber : 412, className : "server.Main", methodName : "logError", customParams : [data]});
 		var crashesFolder = "" + this.userDir + "/crashes";
 		server_Utils.ensureDir(crashesFolder);
 		var name = DateTools.format(new Date(),"%Y-%m-%d_%H_%M_%S") + "-" + type;
@@ -5208,32 +5190,49 @@ server_Main.prototype = {
 			if(_gthis.clients.length == 0) {
 				return;
 			}
-			haxe_Log.trace("Ping " + url,{ fileName : "src/server/Main.hx", lineNumber : 426, className : "server.Main", methodName : "initIntegrationHandlers"});
+			haxe_Log.trace("Ping " + url,{ fileName : "src/server/Main.hx", lineNumber : 425, className : "server.Main", methodName : "initIntegrationHandlers"});
 			js_node_Http.get(url,null,function(r) {
 			});
 		};
 	}
 	,clientIp: function(req) {
-		if(this.config.allowProxyIps) {
+		var remote = req.socket.remoteAddress;
+		if(this.config.allowProxyIps && remote != null && server_HttpProxy.isPrivateHost(remote)) {
 			var forwarded = req.headers["x-forwarded-for"];
-			if(forwarded == null || forwarded.length == 0) {
-				return req.socket.remoteAddress;
+			if(forwarded != null && forwarded.length > 0) {
+				var parts = forwarded.split(",");
+				var fallback = null;
+				var i = parts.length - 1;
+				while(i >= 0) {
+					var ip = StringTools.trim(parts[i]);
+					if(ip.length > 0) {
+						if(fallback == null) {
+							fallback = ip;
+						}
+						if(!server_HttpProxy.isPrivateHost(ip)) {
+							return ip;
+						}
+					}
+					--i;
+				}
+				if(fallback != null) {
+					return fallback;
+				}
 			}
-			return StringTools.trim(forwarded.split(",")[0]);
 		}
-		return req.socket.remoteAddress;
+		return remote;
 	}
 	,addAdmin: function(name,password) {
 		password += this.config.salt;
 		var hash = haxe_crypto_Sha256.encode(password);
 		this.userList.admins.push({ name : name, hash : hash});
-		haxe_Log.trace("Admin " + name + " added.",{ fileName : "src/server/Main.hx", lineNumber : 447, className : "server.Main", methodName : "addAdmin"});
+		haxe_Log.trace("Admin " + name + " added.",{ fileName : "src/server/Main.hx", lineNumber : 459, className : "server.Main", methodName : "addAdmin"});
 	}
 	,removeAdmin: function(name) {
 		HxOverrides.remove(this.userList.admins,Lambda.find(this.userList.admins,function(item) {
 			return item.name == name;
 		}));
-		haxe_Log.trace("Admin " + name + " removed.",{ fileName : "src/server/Main.hx", lineNumber : 454, className : "server.Main", methodName : "removeAdmin"});
+		haxe_Log.trace("Admin " + name + " removed.",{ fileName : "src/server/Main.hx", lineNumber : 466, className : "server.Main", methodName : "removeAdmin"});
 	}
 	,hasAdmins: function() {
 		return this.userList.admins.length > 0;
@@ -5303,11 +5302,9 @@ server_Main.prototype = {
 		var ip = this.clientIp(req);
 		var id = this.freeIds.length > 0 ? this.freeIds.shift() : this.clients.length;
 		var name = "Guest " + (id + 1);
-		haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 517, className : "server.Main", methodName : "onConnect", customParams : ["" + name + " connected (" + ip + ")"]});
-		var isAdmin = this.config.localAdmins && req.socket.localAddress == ip;
+		haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 529, className : "server.Main", methodName : "onConnect", customParams : ["" + name + " connected (" + ip + ")"]});
 		var client = new Client(ws,req,id,name,0);
 		client.uuid = uuid;
-		client.setGroupFlag(ClientGroup.Admin,isAdmin);
 		this.clients.push(client);
 		ws.on("pong",function() {
 			return client.isAlive = true;
@@ -5331,7 +5328,7 @@ server_Main.prototype = {
 	}
 	,reportRequestError: function(client,message) {
 		var errors = "" + message + "\n" + json2object_ErrorUtils.convertErrorArray(this.wsEventParser.errors);
-		haxe_Log.trace(errors,{ fileName : "src/server/Main.hx", lineNumber : 551, className : "server.Main", methodName : "reportRequestError"});
+		haxe_Log.trace(errors,{ fileName : "src/server/Main.hx", lineNumber : 561, className : "server.Main", methodName : "reportRequestError"});
 		this.serverMessage(client,errors);
 	}
 	,noTypeObj: function(data) {
@@ -5356,9 +5353,15 @@ server_Main.prototype = {
 		var t = data.type;
 		return ((Reflect.field(data,t.charAt(0).toLowerCase() + HxOverrides.substr(t,1,null))) === null);
 	}
+	,sanitizeEventForLog: function(data) {
+		if(data.type != "Login" || data.login == null || data.login.passHash == null) {
+			return data;
+		}
+		return { type : data.type, login : { clientName : data.login.clientName, clients : data.login.clients, isUnknownClient : data.login.isUnknownClient}};
+	}
 	,onMessage: function(client,data,internal) {
 		var _gthis = this;
-		this.logger.log({ clientName : client.name, clientGroup : client.group, event : data, time : HxOverrides.dateStr(new Date())});
+		this.logger.log({ clientName : client.name, clientGroup : client.group, event : this.sanitizeEventForLog(data), time : HxOverrides.dateStr(new Date())});
 		switch(data.type) {
 		case "AddVideo":
 			if(this.isPlaylistLockedFor(client)) {
@@ -5527,14 +5530,14 @@ server_Main.prototype = {
 			if((client.group & 8) == 0) {
 				return;
 			}
-			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1151, className : "server.Main", methodName : "onMessage"});
+			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1174, className : "server.Main", methodName : "onMessage"});
 			null[1]++;
 			break;
 		case "Disconnected":
 			if(!internal) {
 				return;
 			}
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 606, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " disconnected"]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 629, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " disconnected"]});
 			server_Utils.sortedPush(this.freeIds,client.id);
 			HxOverrides.remove(this.clients,client);
 			this.sendClientList();
@@ -5687,7 +5690,7 @@ server_Main.prototype = {
 				this.send(client,{ type : "LoginError"});
 				return;
 			}
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 722, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " logged as " + name]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 745, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " logged as " + name]});
 			client.name = name;
 			client.setGroupFlag(ClientGroup.User,true);
 			this.checkBan(client);
@@ -5700,7 +5703,7 @@ server_Main.prototype = {
 			var oldName = client.name;
 			client.name = "Guest " + (this.clients.indexOf(client) + 1);
 			client.setGroupFlag(ClientGroup.User,false);
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 743, className : "server.Main", methodName : "onMessage", customParams : ["Client " + oldName + " logout to " + client.name]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 766, className : "server.Main", methodName : "onMessage", customParams : ["Client " + oldName + " logout to " + client.name]});
 			this.send(client,{ type : data.type, logout : { oldClientName : oldName, clientName : client.name, clients : this.clientList()}});
 			this.sendClientListExcept(client);
 			break;
@@ -6187,7 +6190,7 @@ server_Main.prototype = {
 			client.setGroupFlag(ClientGroup.Banned,!isOutdated);
 			if(isOutdated) {
 				HxOverrides.remove(this.userList.bans,ban);
-				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1344, className : "server.Main", methodName : "checkBan"});
+				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1367, className : "server.Main", methodName : "checkBan"});
 				this.sendClientList();
 			}
 			break;

@@ -31,7 +31,6 @@ private abstract SystemError(Error) from Error to Error {
 private class HttpServerConfig {
 	public final dir:String;
 	public final customDir:Null<String> = null;
-	public final allowLocalRequests = false;
 	public final enableCORS = false;
 	public final enableProxy = false;
 	public final cache:Cache = null;
@@ -89,8 +88,6 @@ class HttpServer {
 	final dir:String;
 	final customDir:String;
 	final hasCustomRes:Bool;
-	final allowedLocalFiles:Map<String, Bool> = [];
-	final allowLocalRequests:Bool;
 	final enableCORS:Bool;
 	final enableProxy:Bool;
 	final cache:Cache;
@@ -105,7 +102,6 @@ class HttpServer {
 		this.main = main;
 		dir = config.dir;
 		customDir = config.customDir;
-		allowLocalRequests = config.allowLocalRequests;
 		enableCORS = config.enableCORS;
 		enableProxy = config.enableProxy;
 		cache = config.cache;
@@ -174,17 +170,6 @@ class HttpServer {
 		var filePath = pathname == "/setup" ? '$dir/setup.html' : getPath(dir, pathname);
 		var ext = Path.extension(filePath).toLowerCase();
 		res.setHeader("content-type", getMimeType(ext));
-
-		if (isLocalRequest(req) || allowedLocalFiles[pathname]) {
-			if (isMediaExtension(ext) && serveMedia(req, res, pathname)) {
-				if (!allowedLocalFiles.exists(pathname)
-					&& allowedLocalFiles.count() >= MAX_LAST_CHUNKS) {
-					allowedLocalFiles.clear();
-				}
-				allowedLocalFiles[pathname] = true;
-				return;
-			}
-		}
 
 		if (!isChildOf(dir, filePath)) {
 			sendText(res, 403, "Error getting the file: No access.");
@@ -522,13 +507,6 @@ class HttpServer {
 			final key = regExp.matched(1);
 			return Lang.get(lang, key);
 		});
-	}
-
-	function isLocalRequest(req:IncomingMessage):Bool {
-		return allowLocalRequests
-			&& req.socket.remoteAddress == req.socket.localAddress
-			&& req.headers["x-forwarded-for"] == null
-			&& req.headers["sec-fetch-site"] != "cross-site";
 	}
 
 	function readBody(
