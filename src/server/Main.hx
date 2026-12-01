@@ -527,12 +527,12 @@ class Main {
 
 		ws.on("message", (data:js.node.Buffer) -> {
 			final obj = wsEventParser.fromJson(data.toString());
+			if (obj?.type == null) {
+				reportRequestError(client, "Invalid request:");
+				return;
+			}
 			if (wsEventParser.errors.length > 0 || noTypeObj(obj)) {
-				final line = 'Wrong request for type "${obj.type}":';
-				final errorLines = ErrorUtils.convertErrorArray(wsEventParser.errors);
-				final errors = '$line\n$errorLines';
-				trace(errors);
-				serverMessage(client, errors);
+				reportRequestError(client, 'Wrong request for type "${obj.type}":');
 				return;
 			}
 			onMessage(client, obj, false);
@@ -543,6 +543,13 @@ class Main {
 				type: Disconnected
 			}, true);
 		});
+	}
+
+	function reportRequestError(client:Client, message:String):Void {
+		final errorLines = ErrorUtils.convertErrorArray(wsEventParser.errors);
+		final errors = '$message\n$errorLines';
+		trace(errors);
+		serverMessage(client, errors);
 	}
 
 	function noTypeObj(data:WsEvent):Bool {
