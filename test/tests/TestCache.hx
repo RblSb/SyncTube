@@ -1,10 +1,43 @@
 package test.tests;
 
+import js.node.Fs.Fs;
+import js.node.Os;
+import server.cache.Cache;
 import server.cache.YtdlpCache;
+import sys.FileSystem;
 import utest.Assert;
 import utest.Test;
 
 class TestCache extends Test {
+	function testEvictOldestFiles() {
+		final dir = Fs.mkdtempSync('${Os.tmpdir()}/synctube-');
+		final main = {
+			isNoState: true,
+			hasPlaylistUrl: (url:String) -> StringTools.endsWith(url, "/playing")
+		};
+		final cache = new Cache(cast main, dir);
+		function add(name:String, data:String) {
+			Fs.writeFileSync(cache.getFilePath(name), data);
+			cache.add(name);
+		}
+		add("oldest", "123");
+		add("playing", "12345");
+		cache.add("missing");
+		add("older", "1234");
+		add("newest", "123456");
+
+		Assert.isTrue(cache.removeOlderCache(cache.storageLimit - 12));
+		Assert.same(["newest", "playing"], cache.getCachedFiles());
+		Assert.equals(11.0, cache.getUsedSpace());
+		Assert.isFalse(cache.isFileExists("oldest"));
+		Assert.isFalse(cache.isFileExists("older"));
+
+		Assert.isFalse(cache.removeOlderCache(cache.storageLimit));
+		Assert.same(["playing"], cache.getCachedFiles());
+		Assert.isTrue(cache.isFileExists("playing"));
+		FileSystem.deleteDirectory(dir);
+	}
+
 	function testYtdlpUrlValidation() {
 		Assert.isNull(YtdlpCache.validateUrl("-test"));
 		Assert.isNull(YtdlpCache.validateUrl("--flag=1"));

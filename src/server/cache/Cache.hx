@@ -142,8 +142,8 @@ class Cache {
 	}
 
 	public function remove(name:String):Void {
-		cachedFiles.remove(name);
 		removeFile(name);
+		untrack(name);
 	}
 
 	public function exists(name:String):Bool {
@@ -152,20 +152,33 @@ class Cache {
 
 	/** Returns `true` if there is enough space to save `addFileSize` bytes. **/
 	public function removeOlderCache(addFileSize:Float = 0):Bool {
-		var space = getUsedSpace(addFileSize);
+		final sizes = new Map<String, Float>();
+		var space = getUsedSpace(addFileSize, sizes);
 		for (name in cachedFiles.reversed()) {
 			if (space <= storageLimit) break;
 			// do not remove cached items that are in playlist
 			if (main.hasPlaylistUrl(getFileUrl(name))) continue;
-			remove(name);
-			space = getUsedSpace(addFileSize);
+			try {
+				remove(name);
+			} catch (e) {
+				continue;
+			}
+			space -= sizes[name];
 		}
 		return space < storageLimit;
 	}
 
 	function removeFile(name:String):Void {
-		final path = getFilePath(name);
-		if (FileSystem.exists(path)) FileSystem.deleteFile(path);
+		try {
+			FileSystem.deleteFile(getFilePath(name));
+		} catch (e:Dynamic) {
+			if (e.code != "ENOENT") throw e;
+		}
+	}
+
+	function untrack(name:String):Void {
+		final i = cachedFiles.lastIndexOf(name);
+		if (i >= 0) cachedFiles.splice(i, 1);
 	}
 
 	public function getFreeFileName(
@@ -210,15 +223,17 @@ class Cache {
 		return storageLimit - getUsedSpace();
 	}
 
-	public function getUsedSpace(addFileSize:Float = 0):Float {
+	public function getUsedSpace(addFileSize:Float = 0, ?sizes:Map<String, Float>):Float {
 		var total = addFileSize.limitMin(0);
 		for (name in cachedFiles.reversed()) {
 			final path = getFilePath(name);
-			if (!FileSystem.exists(path)) {
-				cachedFiles.remove(name);
+			final size = try FileSystem.stat(path).size catch (e:Dynamic) {
+				if (e.code != "ENOENT") throw e;
+				untrack(name);
 				continue;
 			}
-			total += FileSystem.stat(path).size;
+			if (sizes != null) sizes[name] = size;
+			total += size;
 		}
 		return total;
 	}

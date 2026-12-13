@@ -6644,8 +6644,8 @@ server_cache_Cache.prototype = {
 		}
 	}
 	,remove: function(name) {
-		HxOverrides.remove(this.cachedFiles,name);
 		this.removeFile(name);
+		this.untrack(name);
 	}
 	,exists: function(name) {
 		return this.cachedFiles.indexOf(name) != -1 && this.isFileExists(name);
@@ -6654,7 +6654,8 @@ server_cache_Cache.prototype = {
 		if(addFileSize == null) {
 			addFileSize = 0;
 		}
-		var space = this.getUsedSpace(addFileSize);
+		var sizes = new haxe_ds_StringMap();
+		var space = this.getUsedSpace(addFileSize,sizes);
 		var arr = this.cachedFiles;
 		var _g_i = arr.length - 1;
 		while(_g_i > -1) {
@@ -6665,15 +6666,29 @@ server_cache_Cache.prototype = {
 			if(this.main.hasPlaylistUrl(this.getFileUrl(name))) {
 				continue;
 			}
-			this.remove(name);
-			space = this.getUsedSpace(addFileSize);
+			try {
+				this.remove(name);
+			} catch( _g ) {
+				continue;
+			}
+			space -= sizes.h[name];
 		}
 		return space < this.storageLimit;
 	}
 	,removeFile: function(name) {
-		var path = this.getFilePath(name);
-		if(sys_FileSystem.exists(path)) {
-			js_node_Fs.unlinkSync(path);
+		try {
+			js_node_Fs.unlinkSync(this.getFilePath(name));
+		} catch( _g ) {
+			var _g1 = haxe_Exception.caught(_g).unwrap();
+			if(_g1.code != "ENOENT") {
+				throw haxe_Exception.thrown(_g1);
+			}
+		}
+	}
+	,untrack: function(name) {
+		var i = this.cachedFiles.lastIndexOf(name);
+		if(i >= 0) {
+			this.cachedFiles.splice(i,1);
 		}
 	}
 	,getFreeFileName: function(fullName,isReserved) {
@@ -6715,7 +6730,7 @@ server_cache_Cache.prototype = {
 	,getFreeSpace: function() {
 		return this.storageLimit - this.getUsedSpace();
 	}
-	,getUsedSpace: function(addFileSize) {
+	,getUsedSpace: function(addFileSize,sizes) {
 		if(addFileSize == null) {
 			addFileSize = 0;
 		}
@@ -6725,11 +6740,21 @@ server_cache_Cache.prototype = {
 		while(_g_i > -1) {
 			var name = arr[_g_i--];
 			var path = this.getFilePath(name);
-			if(!sys_FileSystem.exists(path)) {
-				HxOverrides.remove(this.cachedFiles,name);
+			var size;
+			try {
+				size = js_node_Fs.statSync(path).size;
+			} catch( _g ) {
+				var _g1 = haxe_Exception.caught(_g).unwrap();
+				if(_g1.code != "ENOENT") {
+					throw haxe_Exception.thrown(_g1);
+				}
+				this.untrack(name);
 				continue;
 			}
-			total += js_node_Fs.statSync(path).size;
+			if(sizes != null) {
+				sizes.h[name] = size;
+			}
+			total += size;
 		}
 		return total;
 	}
