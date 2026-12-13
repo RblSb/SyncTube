@@ -89,12 +89,19 @@ class TestHttp extends Test {
 		server.onServerInited = () -> {
 			final baseUrl = 'http://${server.localIp}:${server.port}';
 
-			// 1. Sending "null" body to /setup must return 400 and not crash
-			rawRequest(baseUrl
-				+ "/setup", "POST", {"content-type": "application/json"}, "null", (res, body) -> {
+			// 1. Reject invalid requests before creating the first admin.
+			final fields = '"name":"admin","password":"secret","passwordConfirmation":"secret"';
+			final invalid = ['null', '{$fields,"extra":1}', '{$fields,"name":"other"}'];
+			var pending = invalid.length;
+			final headers = {"content-type": "application/json"};
+			for (raw in invalid) {
+				rawRequest(baseUrl + "/setup", "POST", headers, raw, (res, body) -> {
 					Assert.equals(400, res.statusCode);
 					final parsed:{success:Bool} = Json.parse(body);
 					Assert.isFalse(parsed.success);
+					Assert.isFalse(server.hasAdmins());
+					pending--;
+					if (pending > 0) return;
 
 					// 2. Sending invalid setup with complex Accept-Language header uses "ru"
 					final payload = Json.stringify({
@@ -142,6 +149,7 @@ class TestHttp extends Test {
 						}
 					);
 				});
+			}
 		};
 	}
 

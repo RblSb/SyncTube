@@ -22,8 +22,7 @@ import js.node.http.IncomingMessage;
 import js.node.url.URL;
 import js.npm.ws.Server as WSServer;
 import js.npm.ws.WebSocket;
-import json2object.ErrorUtils;
-import json2object.JsonParser;
+import server.JsonCodecs.WsJson;
 import server.cache.Cache;
 import server.cache.CacheCallbacks;
 import sys.FileSystem;
@@ -63,9 +62,6 @@ class Main {
 	public final clients:Array<Client> = [];
 
 	final freeIds:Array<Int> = [];
-	#if !display
-	final wsEventParser = new JsonParser<WsEvent>();
-	#end
 	final consoleInput:ConsoleInput;
 	final cache:Cache;
 	final cacheDir:String;
@@ -536,13 +532,14 @@ class Main {
 		}, true);
 
 		ws.on("message", (data:js.node.Buffer) -> {
-			final obj = wsEventParser.fromJson(data.toString());
-			if (obj?.type == null) {
-				reportRequestError(client, "Invalid request:");
+			final obj = try {
+				WsJson.parse(data.toString());
+			} catch (_) {
+				serverMessage(client, "Invalid request");
 				return;
 			}
-			if (wsEventParser.errors.length > 0 || noTypeObj(obj)) {
-				reportRequestError(client, 'Wrong request for type "${obj.type}":');
+			if (noTypeObj(obj)) {
+				serverMessage(client, 'Wrong request for type "${obj.type}"');
 				return;
 			}
 			onMessage(client, obj, false);
@@ -553,13 +550,6 @@ class Main {
 				type: Disconnected
 			}, true);
 		});
-	}
-
-	function reportRequestError(client:Client, message:String):Void {
-		final errorLines = ErrorUtils.convertErrorArray(wsEventParser.errors);
-		final errors = '$message\n$errorLines';
-		trace(errors);
-		serverMessage(client, errors);
 	}
 
 	function noTypeObj(data:WsEvent):Bool {
@@ -1211,22 +1201,22 @@ class Main {
 	}
 
 	public function send(client:Client, data:WsEvent):Void {
-		client.ws.send(jsonStringify(data), null);
+		client.ws.send(WsJson.stringify(data), null);
 	}
 
 	public function sendByName(clientName:String, data:WsEvent):Void {
 		final client = clients.getByName(clientName) ?? return;
-		client.ws.send(jsonStringify(data), null);
+		send(client, data);
 	}
 
 	public function broadcast(data:WsEvent):Void {
-		final json = jsonStringify(data);
+		final json = WsJson.stringify(data);
 		for (client in clients)
 			client.ws.send(json, null);
 	}
 
 	public function broadcastExcept(skipped:Client, data:WsEvent):Void {
-		final json = jsonStringify(data);
+		final json = WsJson.stringify(data);
 		for (client in clients) {
 			if (client == skipped) continue;
 			client.ws.send(json, null);

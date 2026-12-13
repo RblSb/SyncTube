@@ -1,6 +1,6 @@
 --library hxnodejs
 --library hxnodejs-ws
---library json2object:git:https://github.com/RblSb/json2object.git#nightly_safe_macros
+--library khm_json
 --library ytdlp-nodejs:git:https://github.com/haxe-externs/ytdlp-nodejs-externs.git
 # Client libs for completion
 --library youtubeIFramePlayer:git:https://github.com/haxe-externs/youtubeIFramePlayer-externs.git
@@ -8,6 +8,7 @@
 --library utest
 --class-path src
 --class-path test
+-D khm_json_strict
 --main Main
 # -D UTEST_PATTERN=testMain
 --js build/tests.js

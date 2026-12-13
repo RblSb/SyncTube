@@ -13,8 +13,7 @@ import js.node.http.ServerResponse;
 import js.node.stream.Readable.IReadable;
 import js.node.stream.Writable.IWritable;
 import js.node.url.URL;
-import json2object.ErrorUtils;
-import json2object.JsonParser;
+import server.JsonCodecs.SetupJson;
 import server.cache.Cache;
 import sys.FileSystem;
 
@@ -34,12 +33,6 @@ private class HttpServerConfig {
 	public final enableCORS = false;
 	public final enableProxy = false;
 	public final cache:Cache = null;
-}
-
-typedef SetupAdminRequest = {
-	name:String,
-	password:String,
-	passwordConfirmation:String,
 }
 
 class HttpServer {
@@ -322,19 +315,15 @@ class HttpServer {
 				res.status(409).json({success: false, errors: []});
 				return;
 			}
-			final body = buffer.toString();
-			final jsonParser = new JsonParser<SetupAdminRequest>();
-			final jsonData = jsonParser.fromJson(body);
-			if (jsonData == null || jsonParser.errors.length > 0) {
-				if (jsonParser.errors.length > 0) {
-					trace(ErrorUtils.convertErrorArray(jsonParser.errors));
-				}
+			final jsonData = try {
+				SetupJson.parse(buffer.toString());
+			} catch (_) {
 				res.status(400).json({success: false, errors: []});
 				return;
 			}
-			final name = jsonData.name ?? "";
-			final password = jsonData.password ?? "";
-			final passwordConfirmation = jsonData.passwordConfirmation ?? "";
+			final name = jsonData.name;
+			final password = jsonData.password;
+			final passwordConfirmation = jsonData.passwordConfirmation;
 			final lang = getLang(req);
 			final errors:Array<{type:String, error:String}> = [];
 

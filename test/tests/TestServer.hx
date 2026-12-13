@@ -17,6 +17,38 @@ using StringTools;
 
 @:access(server)
 class TestServer extends Test {
+	function checkStrictWebSocketRequests(server:Main, async:Async) {
+		final client = new FakeClient(server.localIp, server.port);
+		final invalid = [
+			'null',
+			'{"type":"Unknown"}',
+			'{"type":"Message"}',
+			'{"type":"Message","message":null}',
+			'{"type":"Message","message":{"clientName":"","text":"x","extra":1}}',
+			'{"type":"Message","message":{"clientName":"","text":"x","text":"y"}}',
+			'{"type":"SetTime","setTime":{"time":1e999}}',
+			'{"type":"GetTime"} []'
+		];
+		client.message().then(data -> {
+			Assert.equals(Connected, data.type);
+			client.name = data.connected.clientName;
+			final replies = client.messages(invalid.length + 1);
+			for (raw in invalid) client.ws.send(raw, null);
+			client.ws.send('{"type":"Message","message":{"clientName":"","text":"ok"}}', null);
+			return replies;
+		}).then(replies -> {
+			for (i in 0...invalid.length)
+				Assert.equals(ServerMessage, replies[i].type, invalid[i]);
+			final last = replies[invalid.length];
+			Assert.equals(Message, last.type);
+			Assert.equals("ok", last.message.text);
+			Assert.equals(client.name, last.message.clientName);
+			Assert.isFalse(Reflect.hasField(last, "login"));
+			Assert.equals(1, server.messages.length);
+			async.done();
+		});
+	}
+
 	@:timeout(500)
 	function testBadRequests(async:Async) {
 		final server = new Main({loadState: false});
@@ -47,7 +79,7 @@ class TestServer extends Test {
 			});
 			request('$url/?meh', data -> {
 				Assert.equals("<!DOCTYPE html>", splitLines(data)[1]);
-				async.done();
+				checkStrictWebSocketRequests(server, async);
 			});
 		}
 	}
