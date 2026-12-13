@@ -179,6 +179,7 @@ class TestServer extends Test {
 			}).then(data -> {
 				Assert.equals(UpdateClients, data.type);
 				Assert.equals(2, server.clients.length);
+				client.ws.once("message", (_, isBinary:Bool) -> Assert.isFalse(isBinary));
 				client.send({
 					type: AddVideo,
 					addVideo: {
@@ -262,13 +263,14 @@ class TestServer extends Test {
 						type: Message,
 						message: {
 							clientName: "",
-							text: "ok"
+							text: "Привет 🌷"
 						}
 					});
 				}, 50);
 				client.message();
 			}).then(data -> {
 				Assert.equals(Message, data.type);
+				Assert.equals("Привет 🌷", data.message.text);
 				async.done();
 			});
 		}

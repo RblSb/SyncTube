@@ -15,6 +15,7 @@ import haxe.Timer;
 import haxe.crypto.Sha256;
 import js.Node.__dirname;
 import js.Node.process;
+import js.node.Buffer;
 import js.node.Crypto;
 import js.node.Http;
 import js.node.Https;
@@ -1210,16 +1211,21 @@ class Main {
 	}
 
 	public function broadcast(data:WsEvent):Void {
-		final json = WsJson.stringify(data);
-		for (client in clients)
-			client.ws.send(json, null);
+		broadcastExcept(null, data);
 	}
 
-	public function broadcastExcept(skipped:Client, data:WsEvent):Void {
-		final json = WsJson.stringify(data);
+	public function broadcastExcept(skipped:Null<Client>, data:WsEvent):Void {
+		if (clients.length < 2) {
+			final client = clients[0] ?? return;
+			if (client != skipped) send(client, data);
+			return;
+		}
+		final bytes = Buffer.from(WsJson.stringify(data));
+		final options:WebSocketSendArgs = {binary: false};
 		for (client in clients) {
 			if (client == skipped) continue;
-			client.ws.send(json, null);
+			// hxnodejs-ws declares send() with connection options.
+			client.ws.send(bytes, cast options);
 		}
 	}
 
