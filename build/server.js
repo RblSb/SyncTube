@@ -5209,7 +5209,10 @@ server_Main.prototype = {
 			}
 			_gthis.onMessage(client,obj,false);
 		});
-		ws.on("close",function(err) {
+		ws.on("close",function(_) {
+			if(_gthis.clients.indexOf(client) == -1) {
+				return;
+			}
 			_gthis.onMessage(client,{ type : "Disconnected"},true);
 		});
 	}
@@ -5412,16 +5415,15 @@ server_Main.prototype = {
 			if((client.group & 8) == 0) {
 				return;
 			}
-			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1165, className : "server.Main", methodName : "onMessage"});
+			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1150, className : "server.Main", methodName : "onMessage"});
 			null[1]++;
 			break;
 		case "Disconnected":
-			if(!internal) {
+			if(!internal || !HxOverrides.remove(this.clients,client)) {
 				return;
 			}
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 620, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " disconnected"]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 619, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " disconnected"]});
 			server_Utils.sortedPush(this.freeIds,client.id);
-			HxOverrides.remove(this.clients,client);
 			this.sendClientList();
 			if((client.group & 4) != 0) {
 				if(this.videoList.items.length > 0) {
@@ -5572,7 +5574,7 @@ server_Main.prototype = {
 				this.send(client,{ type : "LoginError"});
 				return;
 			}
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 736, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " logged as " + name]});
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 734, className : "server.Main", methodName : "onMessage", customParams : ["Client " + client.name + " logged as " + name]});
 			client.name = name;
 			client.setGroupFlag(ClientGroup.User,true);
 			this.checkBan(client);
@@ -5583,11 +5585,18 @@ server_Main.prototype = {
 			break;
 		case "Logout":
 			var oldName = client.name;
-			client.name = "Guest " + (this.clients.indexOf(client) + 1);
+			var wasLeader = (client.group & 4) != 0;
+			client.name = "Guest " + (client.id + 1);
 			client.setGroupFlag(ClientGroup.User,false);
-			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 757, className : "server.Main", methodName : "onMessage", customParams : ["Client " + oldName + " logout to " + client.name]});
+			client.setGroupFlag(ClientGroup.Admin,false);
+			client.setGroupFlag(ClientGroup.Leader,false);
+			this.checkBan(client);
+			haxe_Log.trace(HxOverrides.dateStr(new Date()),{ fileName : "src/server/Main.hx", lineNumber : 758, className : "server.Main", methodName : "onMessage", customParams : ["Client " + oldName + " logout to " + client.name]});
 			this.send(client,{ type : data.type, logout : { oldClientName : oldName, clientName : client.name, clients : this.clientList()}});
 			this.sendClientListExcept(client);
+			if(wasLeader) {
+				this.broadcastLeaderChange("");
+			}
 			break;
 		case "Message":
 			if(!this.checkPermission(client,"writeChat")) {
@@ -5764,19 +5773,8 @@ server_Main.prototype = {
 					return;
 				}
 			}
-			this.videoTimer.isServerPause = false;
 			tools_ClientTools.setLeader(this.clients,clientName);
-			this.broadcast({ type : "SetLeader", setLeader : { clientName : clientName}});
-			if(this.videoList.items.length == 0) {
-				return;
-			}
-			if(!tools_ClientTools.hasLeader(this.clients)) {
-				if(this.videoTimer.isPaused()) {
-					this.videoTimer.play();
-				}
-				this.videoTimer.setRate(1);
-				this.broadcast({ type : "Play", play : { time : this.videoTimer.getTime()}});
-			}
+			this.broadcastLeaderChange(clientName);
 			break;
 		case "SetNextItem":
 			if(this.isPlaylistLockedFor(client)) {
@@ -5894,6 +5892,21 @@ server_Main.prototype = {
 			this.prepareVideoPlayback();
 			break;
 		}
+	}
+	,broadcastLeaderChange: function(clientName) {
+		this.videoTimer.isServerPause = false;
+		this.broadcast({ type : "SetLeader", setLeader : { clientName : clientName}});
+		if(tools_ClientTools.hasLeader(this.clients)) {
+			return;
+		}
+		this.videoTimer.setRate(1);
+		if(this.videoList.items.length == 0 || !this.videoTimer.isStarted) {
+			return;
+		}
+		if(this.videoTimer.isPaused()) {
+			this.videoTimer.play();
+		}
+		this.broadcast({ type : "Play", play : { time : this.videoTimer.getTime()}});
 	}
 	,clientList: function() {
 		var _g = [];
@@ -6055,6 +6068,9 @@ server_Main.prototype = {
 	,checkPermission: function(client,perm) {
 		if((client.group & 1) != 0) {
 			this.checkBan(client);
+			if((client.group & 1) == 0) {
+				this.sendClientList();
+			}
 		}
 		var state = client.hasPermission(perm,this.config.permissions);
 		if(!state) {
@@ -6065,6 +6081,9 @@ server_Main.prototype = {
 	,checkBan: function(client) {
 		if((client.group & 8) != 0) {
 			client.setGroupFlag(ClientGroup.Banned,false);
+			return;
+		}
+		if(client.req == null) {
 			return;
 		}
 		var ip = this.clientIp(client.req);
@@ -6080,8 +6099,7 @@ server_Main.prototype = {
 			client.setGroupFlag(ClientGroup.Banned,!isOutdated);
 			if(isOutdated) {
 				HxOverrides.remove(this.userList.bans,ban);
-				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1363, className : "server.Main", methodName : "checkBan"});
-				this.sendClientList();
+				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1373, className : "server.Main", methodName : "checkBan"});
 			}
 			break;
 		}

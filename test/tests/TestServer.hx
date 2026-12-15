@@ -303,8 +303,27 @@ class TestServer extends Test {
 		}
 	}
 
+	function checkReconnect(server:Main, original:FakeClient, async:Async) {
+		final old = server.clients[0];
+		final url = 'ws://${server.localIp}:${server.port}/?uuid=${old.uuid}';
+		final replacement = new WebSocket(url);
+		replacement.once("message", _ -> original.ws.close());
+		old.ws.once("close", () -> {
+			Assert.equals(1, server.clients.length);
+			Assert.equals(0, server.freeIds.length);
+			final logs = server.logger.getLogs();
+			Assert.equals(1, logs.filter(e -> e.event.type == Disconnected).length);
+			final next = new FakeClient(server.localIp, server.port);
+			next.message().then(data -> {
+				Assert.equals("Guest 1", data.connected.clients[0].name);
+				Assert.equals("Guest 2", data.connected.clientName);
+				async.done();
+			});
+		});
+	}
+
 	@:timeout(2000)
-	function testDumpRedactsPassHash(async:Async) {
+	function testAdminDumpAndLogout(async:Async) {
 		final server = new Main({loadState: false});
 		server.onServerInited = () -> {
 			server.addAdmin("boss", "secret123");
@@ -331,7 +350,32 @@ class TestServer extends Test {
 				final dumpMsg = arr[2];
 				Assert.equals(Dump, dumpMsg.type);
 				Assert.isFalse(dumpMsg.dump.data.contains(expectedHash));
-				async.done();
+				return client.send({
+					type: SetLeader,
+					setLeader: {
+						clientName: "boss"
+					}
+				});
+			}).then(data -> {
+				Assert.equals(SetLeader, data.type);
+				Assert.isTrue(server.clients[0].isLeader);
+				final replies = client.messages(2);
+				client.ws.send(Json.stringify({type: Logout}), null);
+				return replies;
+			}).then(replies -> {
+				Assert.equals(Logout, replies[0].type);
+				Assert.equals(0, replies[0].logout.clients[0].group);
+				Assert.equals(SetLeader, replies[1].type);
+				Assert.equals("", replies[1].setLeader.clientName);
+				final guest = server.clients[0];
+				Assert.isFalse(guest.isUser);
+				Assert.isFalse(guest.isAdmin);
+				Assert.isFalse(guest.isLeader);
+				return client.send({type: ClearChat});
+			}).then(data -> {
+				Assert.equals(ServerMessage, data.type);
+				Assert.equals("accessError|clearChat", data.serverMessage.textId);
+				checkReconnect(server, client, async);
 			});
 		}
 	}

@@ -546,10 +546,9 @@ class Main {
 			onMessage(client, obj, false);
 		});
 
-		ws.on("close", err -> {
-			onMessage(client, {
-				type: Disconnected
-			}, true);
+		ws.on("close", _ -> {
+			if (!clients.contains(client)) return;
+			onMessage(client, {type: Disconnected}, true);
 		});
 	}
 
@@ -586,7 +585,7 @@ class Main {
 			event: sanitizeEventForLog(data),
 			time: Date.now().toString()
 		});
-		switch (data.type) {
+		switch data.type {
 			case Connected:
 				if (!internal) return;
 				emptyRoomCallbackTimer?.stop();
@@ -616,10 +615,9 @@ class Main {
 				sendClientListExcept(client);
 
 			case Disconnected:
-				if (!internal) return;
+				if (!internal || !clients.remove(client)) return;
 				trace(Date.now().toString(), 'Client ${client.name} disconnected');
 				Utils.sortedPush(freeIds, client.id);
-				clients.remove(client);
 				sendClientList();
 				if (client.isLeader) {
 					if (videoList.length > 0) {
@@ -751,9 +749,12 @@ class Main {
 			case LoginError:
 			case Logout:
 				final oldName = client.name;
-				final id = clients.indexOf(client) + 1;
-				client.name = 'Guest $id';
+				final wasLeader = client.isLeader;
+				client.name = 'Guest ${client.id + 1}';
 				client.isUser = false;
+				client.isAdmin = false;
+				client.isLeader = false;
+				checkBan(client);
 				trace(Date.now().toString(), 'Client $oldName logout to ${client.name}');
 				send(client, {
 					type: data.type,
@@ -764,6 +765,7 @@ class Main {
 					}
 				});
 				sendClientListExcept(client);
+				if (wasLeader) broadcastLeaderChange("");
 
 			case Message:
 				if (!checkPermission(client, WriteChatPerm)) return;
@@ -1027,25 +1029,8 @@ class Main {
 					// setting other users as leaders with a set permission
 					if (!checkPermission(client, SetLeaderPerm)) return;
 				}
-				videoTimer.isServerPause = false;
 				clients.setLeader(clientName);
-				broadcast({
-					type: SetLeader,
-					setLeader: {
-						clientName: clientName
-					}
-				});
-				if (videoList.length == 0) return;
-				if (!clients.hasLeader()) {
-					if (videoTimer.isPaused()) videoTimer.play();
-					videoTimer.setRate(1);
-					broadcast({
-						type: Play,
-						play: {
-							time: videoTimer.getTime()
-						}
-					});
-				}
+				broadcastLeaderChange(clientName);
 
 			case PlayItem:
 				if (!checkPermission(client, ChangeOrderPerm)) return;
@@ -1166,6 +1151,26 @@ class Main {
 				final arr:Array<Int> = cast null;
 				arr[1]++;
 		}
+	}
+
+	function broadcastLeaderChange(clientName:String):Void {
+		videoTimer.isServerPause = false;
+		broadcast({
+			type: SetLeader,
+			setLeader: {
+				clientName: clientName
+			}
+		});
+		if (clients.hasLeader()) return;
+		videoTimer.setRate(1);
+		if (videoList.length == 0 || !videoTimer.isStarted) return;
+		if (videoTimer.isPaused()) videoTimer.play();
+		broadcast({
+			type: Play,
+			play: {
+				time: videoTimer.getTime()
+			}
+		});
 	}
 
 	function clientList():Array<ClientData> {
@@ -1339,7 +1344,10 @@ class Main {
 	}
 
 	function checkPermission(client:Client, perm:Permission):Bool {
-		if (client.isBanned) checkBan(client);
+		if (client.isBanned) {
+			checkBan(client);
+			if (!client.isBanned) sendClientList();
+		}
 		final state = client.hasPermission(perm, config.permissions);
 		if (!state) {
 			serverMessage(client, 'accessError|$perm');
@@ -1352,6 +1360,8 @@ class Main {
 			client.isBanned = false;
 			return;
 		}
+		// log replay has no remote address
+		if (client.req == null) return;
 		final ip = clientIp(client.req);
 		final currentTime = Date.now().getTime();
 		for (ban in userList.bans.reversed()) {
@@ -1361,7 +1371,6 @@ class Main {
 			if (isOutdated) {
 				userList.bans.remove(ban);
 				trace('${client.name} ban removed');
-				sendClientList();
 			}
 			break;
 		}
