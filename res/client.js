@@ -2354,6 +2354,9 @@ client_Main.prototype = {
 			this.player.play();
 			break;
 		case "PlayItem":
+			if(data.playItem.pos != this.player.getItemPos()) {
+				this.resetSkipVoteUi();
+			}
 			this.player.setVideo(data.playItem.pos);
 			break;
 		case "Progress":
@@ -2464,7 +2467,6 @@ client_Main.prototype = {
 			this.player.setItems(data.updatePlaylist.videoList,this.player.getItemPos());
 			break;
 		case "VideoLoaded":
-			this.resetSkipVoteUi();
 			this.lastState.time = 0;
 			this.updateLastStateTime();
 			this.updatePauseState(false);

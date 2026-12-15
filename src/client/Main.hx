@@ -611,7 +611,6 @@ class Main {
 				if (player.itemsLength() == 1) player.setVideo(0);
 
 			case VideoLoaded:
-				resetSkipVoteUi();
 				lastState.time = 0;
 				updateLastStateTime();
 				updatePauseState(false);
@@ -736,6 +735,7 @@ class Main {
 				if (!hasLeader()) updatePauseState(lastState.paused);
 
 			case PlayItem:
+				if (data.playItem.pos != player.getItemPos()) resetSkipVoteUi();
 				player.setVideo(data.playItem.pos);
 
 			case SetNextItem:

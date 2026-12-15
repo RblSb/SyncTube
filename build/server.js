@@ -5387,6 +5387,7 @@ server_Main.prototype = {
 				}
 			}
 			this.videoTimer.stop();
+			this.skipVotes.length = 0;
 			var _this = this.videoList;
 			_this.items.length = 0;
 			_this.pos = 0;
@@ -5415,7 +5416,7 @@ server_Main.prototype = {
 			if((client.group & 8) == 0) {
 				return;
 			}
-			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1150, className : "server.Main", methodName : "onMessage"});
+			haxe_Log.trace("Crashing...",{ fileName : "src/server/Main.hx", lineNumber : 1152, className : "server.Main", methodName : "onMessage"});
 			null[1]++;
 			break;
 		case "Disconnected":
@@ -5658,6 +5659,9 @@ server_Main.prototype = {
 			var pos = data.playItem.pos;
 			if(!this.videoList.hasItem(pos)) {
 				return;
+			}
+			if(pos != this.videoList.pos) {
+				this.skipVotes.length = 0;
 			}
 			if(this.videoTimer.getTime() > 30) {
 				var _this = this.videoList;
@@ -6062,6 +6066,9 @@ server_Main.prototype = {
 		if(this.videoList.items[index].isIncomplete != true) {
 			return;
 		}
+		if(index == this.videoList.pos) {
+			this.skipVotes.length = 0;
+		}
 		this.videoList.removeItem(index);
 		this.broadcast({ type : "RemoveVideo", removeVideo : { url : url}});
 	}
@@ -6099,7 +6106,7 @@ server_Main.prototype = {
 			client.setGroupFlag(ClientGroup.Banned,!isOutdated);
 			if(isOutdated) {
 				HxOverrides.remove(this.userList.bans,ban);
-				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1373, className : "server.Main", methodName : "checkBan"});
+				haxe_Log.trace("" + client.name + " ban removed",{ fileName : "src/server/Main.hx", lineNumber : 1376, className : "server.Main", methodName : "checkBan"});
 			}
 			break;
 		}

@@ -1036,6 +1036,7 @@ class Main {
 				if (!checkPermission(client, ChangeOrderPerm)) return;
 				final pos = data.playItem.pos;
 				if (!videoList.hasItem(pos)) return;
+				if (pos != videoList.pos) skipVotes.resize(0);
 				if (videoTimer.getTime() > FLASHBACK_DIST) {
 					saveFlashbackTime(videoList.currentItem);
 				}
@@ -1086,6 +1087,7 @@ class Main {
 					}
 				}
 				videoTimer.stop();
+				skipVotes.resize(0);
 				videoList.clear();
 				broadcast(data);
 
@@ -1334,6 +1336,7 @@ class Main {
 		final index = videoList.findIndex(i -> i.url == url);
 		if (index == -1) return;
 		if (videoList.getItem(index).isIncomplete != true) return;
+		if (index == videoList.pos) skipVotes.resize(0);
 		videoList.removeItem(index);
 		broadcast({
 			type: RemoveVideo,
