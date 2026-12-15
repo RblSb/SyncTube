@@ -755,7 +755,7 @@ class Main {
 
 			case ShufflePlaylist: // server-only
 			case UpdatePlaylist:
-				player.setItems(data.updatePlaylist.videoList);
+				player.setItems(data.updatePlaylist.videoList, player.getItemPos());
 
 			case TogglePlaylistLock:
 				setPlaylistLock(data.togglePlaylistLock.isOpen);

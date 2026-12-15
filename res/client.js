@@ -2461,7 +2461,7 @@ client_Main.prototype = {
 			}
 			break;
 		case "UpdatePlaylist":
-			this.player.setItems(data.updatePlaylist.videoList);
+			this.player.setItems(data.updatePlaylist.videoList,this.player.getItemPos());
 			break;
 		case "VideoLoaded":
 			this.resetSkipVoteUi();
