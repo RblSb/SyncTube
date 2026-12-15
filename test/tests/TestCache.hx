@@ -26,6 +26,9 @@ class TestCache extends Test {
 		add("older", "1234");
 		add("newest", "123456");
 
+		Assert.isFalse(cache.removeOlderCache(cache.storageLimit + 1));
+		Assert.isTrue(cache.isFileExists("oldest"));
+
 		Assert.isTrue(cache.removeOlderCache(cache.storageLimit - 12));
 		Assert.same(["newest", "playing"], cache.getCachedFiles());
 		Assert.equals(11.0, cache.getUsedSpace());
@@ -36,6 +39,16 @@ class TestCache extends Test {
 		Assert.same(["playing"], cache.getCachedFiles());
 		Assert.isTrue(cache.isFileExists("playing"));
 		FileSystem.deleteDirectory(dir);
+	}
+
+	function testYtdlpLargeFileSize() {
+		final ytdlp = new YtdlpCache(null, null);
+		final size = 2.5 * 1024 * 1024 * 1024;
+		@:privateAccess {
+			Assert.equals(size, ytdlp.estimateSize(cast {filesize_approx: size}));
+			Assert.equals(size, ytdlp.estimateSize(cast {filesize: size}));
+			Assert.equals(0.0, ytdlp.estimateSize(cast {}));
+		}
 	}
 
 	function testYtdlpUrlValidation() {

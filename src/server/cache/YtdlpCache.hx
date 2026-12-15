@@ -239,10 +239,8 @@ class YtdlpCache {
 		return cache.getFreeFileName('$last.mp4');
 	}
 
-	function estimateSize(info:VideoInfo):Int {
-		final d:Dynamic = info;
-		final size:Null<Float> = d.filesize_approx ?? d.filesize;
-		return Std.int(size ?? 0);
+	function estimateSize(info:VideoInfo):Float {
+		return info.filesize_approx ?? info.filesize ?? 0;
 	}
 
 	function log(clientName:String, msg:String):Void {

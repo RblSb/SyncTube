@@ -41,7 +41,7 @@ class YoutubeCache {
 		inline function removeInputFiles():Void {
 			ytdlp.cleanInputFiles(inVideoName);
 		}
-		inline function checkEnoughSpace(contentLength:Int):Bool {
+		inline function checkEnoughSpace(contentLength:Float):Bool {
 			final hasSpace = cache.removeOlderCache(contentLength + cache.freeSpaceBlock);
 			if (!hasSpace) {
 				removeInputFiles();
@@ -98,10 +98,10 @@ class YoutubeCache {
 				cb.onError();
 				return;
 			}
-			inline function getTotalFormatsSize():Int {
-				final videoSize:Int = cast(videoFormat.filesize ?? 0);
-				final audioSize:Int = cast(audioFormat.filesize ?? 0);
-				return videoSize + audioSize;
+			final audioSize = formatSize(audioFormat, info.duration);
+			function getTotalFormatsSize():Float {
+				if (videoFormat.format_id == audioFormat.format_id) return audioSize;
+				return formatSize(videoFormat, info.duration) + audioSize;
 			}
 			// check if we have space for formats and video build
 			final ignoreQualities:Array<Int> = [];
@@ -122,8 +122,8 @@ class YoutubeCache {
 				'${videoFormat.format_id}+${audioFormat.format_id}';
 			}
 			final totalSize = getTotalFormatsSize().limitMin(10);
-			var videoSizeRatio = (videoFormat.filesize ?? 0).limitMin(8) / totalSize;
-			var audioSizeRatio = (audioFormat.filesize ?? 0).limitMin(2) / totalSize;
+			var videoSizeRatio = formatSize(videoFormat, info.duration).limitMin(8) / totalSize;
+			var audioSizeRatio = audioSize.limitMin(2) / totalSize;
 			if (isMuxed) {
 				videoSizeRatio = 1;
 				audioSizeRatio = 0;
@@ -235,7 +235,34 @@ class YoutubeCache {
 		return format.format_note ?? '${resolution}p';
 	}
 
-	inline function toMibString(bytes:Int):String {
+	function formatSize(format:VideoFormat, duration:Float):Float {
+		if (format.filesize > 0) return format.filesize;
+		var size:Float = (format : Dynamic).filesize_approx ?? 0;
+		if (size <= 0 && duration > 0) {
+			final kbps = format.tbr > 0 ? format.tbr : estimateBitrate(format);
+			size = kbps * 1000 / 8 * duration;
+		}
+		// Allow 10% extra for estimates only.
+		return Math.fceil(size + size / 10);
+	}
+
+	function estimateBitrate(format:VideoFormat):Int {
+		final audio = format.acodec == "none" ? 0 : 384;
+		if (format.vcodec == "none") return audio;
+		final highFps = (format : Dynamic).fps > 30
+			|| format.format_note?.endsWith("p60") == true;
+		final video = switch videoFormatResolution(format) {
+			case p if (p <= 144): 300;
+			case p if (p <= 240): 600;
+			case p if (p <= 360): highFps ? 1500 : 1000;
+			case p if (p <= 480): highFps ? 4000 : 2500;
+			case p if (p <= 720): highFps ? 7500 : 5000;
+			case _: highFps ? 12000 : 8000;
+		}
+		return video + audio;
+	}
+
+	inline function toMibString(bytes:Float):String {
 		return '${(bytes / 1024 / 1024).toFixed()} MiB';
 	}
 

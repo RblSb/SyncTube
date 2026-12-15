@@ -152,6 +152,7 @@ class Cache {
 
 	/** Returns `true` if there is enough space to save `addFileSize` bytes. **/
 	public function removeOlderCache(addFileSize:Float = 0):Bool {
+		if (addFileSize > storageLimit) return false;
 		final sizes = new Map<String, Float>();
 		var space = getUsedSpace(addFileSize, sizes);
 		for (name in cachedFiles.reversed()) {

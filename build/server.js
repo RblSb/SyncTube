@@ -6560,6 +6560,9 @@ server_cache_Cache.prototype = {
 		if(addFileSize == null) {
 			addFileSize = 0;
 		}
+		if(addFileSize > this.storageLimit) {
+			return false;
+		}
 		var sizes = new haxe_ds_StringMap();
 		var space = this.getUsedSpace(addFileSize,sizes);
 		var arr = this.cachedFiles;
@@ -7162,8 +7165,11 @@ server_cache_YoutubeCache.prototype = {
 					return -1;
 				}
 			});
-			var audioFormat = aformats[0];
-			if(audioFormat == null) {
+			var audioFormat;
+			var audioFormat1 = aformats[0];
+			if(audioFormat1 != null) {
+				audioFormat = audioFormat1;
+			} else {
 				_gthis.log(clientName,"Error: format with audio not found");
 				var _g = 0;
 				while(_g < aformats.length) haxe_Log.trace(aformats[_g++],{ fileName : "src/server/cache/YoutubeCache.hx", lineNumber : 86, className : "server.cache.YoutubeCache", methodName : "cacheYoutubeVideo"});
@@ -7200,26 +7206,30 @@ server_cache_YoutubeCache.prototype = {
 				cb.onError();
 				return;
 			}
+			var audioSize = _gthis.formatSize(audioFormat,info.duration);
+			var getTotalFormatsSize = function() {
+				if(videoFormat.format_id == audioFormat.format_id) {
+					return audioSize;
+				}
+				return _gthis.formatSize(videoFormat,info.duration) + audioSize;
+			};
 			var ignoreQualities = [];
 			var _g1 = 0;
 			while(_g1 < 3) {
 				++_g1;
-				var tmp = videoFormat.filesize;
-				var tmp1 = audioFormat.filesize;
-				if(_gthis.cache.removeOlderCache(((tmp != null ? tmp : 0) + (tmp1 != null ? tmp1 : 0)) * 2 + _gthis.cache.freeSpaceBlock)) {
+				if(_gthis.cache.removeOlderCache(getTotalFormatsSize() * 2 + _gthis.cache.freeSpaceBlock)) {
 					break;
 				}
 				ignoreQualities.push(_gthis.videoFormatResolution(videoFormat));
-				var tmp2 = _gthis.getBestYoutubeVideoFormat(_g,ignoreQualities);
-				if(tmp2 != null) {
-					videoFormat = tmp2;
+				var tmp = _gthis.getBestYoutubeVideoFormat(_g,ignoreQualities);
+				if(tmp != null) {
+					videoFormat = tmp;
 				} else {
 					break;
 				}
 			}
-			var tmp = videoFormat.filesize;
-			var tmp1 = audioFormat.filesize;
-			var hasSpace = _gthis.cache.removeOlderCache(((tmp != null ? tmp : 0) + (tmp1 != null ? tmp1 : 0)) * 2 + _gthis.cache.freeSpaceBlock);
+			var contentLength = getTotalFormatsSize() * 2;
+			var hasSpace = _gthis.cache.removeOlderCache(contentLength + _gthis.cache.freeSpaceBlock);
 			if(!hasSpace) {
 				_gthis.ytdlp.cleanInputFiles(inVideoName);
 				cb.onError();
@@ -7230,16 +7240,11 @@ server_cache_YoutubeCache.prototype = {
 			}
 			var isMuxed = videoFormat.format_id == audioFormat.format_id;
 			var formatIds = isMuxed ? videoFormat.format_id : "" + videoFormat.format_id + "+" + audioFormat.format_id;
-			var tmp = videoFormat.filesize;
-			var tmp1 = audioFormat.filesize;
-			var a = (tmp != null ? tmp : 0) + (tmp1 != null ? tmp1 : 0);
+			var a = getTotalFormatsSize();
 			var totalSize = a < 10 ? 10 : a;
-			var tmp = videoFormat.filesize;
-			var a = tmp != null ? tmp : 0;
+			var a = _gthis.formatSize(videoFormat,info.duration);
 			var videoSizeRatio = (a < 8 ? 8 : a) / totalSize;
-			var tmp = audioFormat.filesize;
-			var a = tmp != null ? tmp : 0;
-			var audioSizeRatio = (a < 2 ? 2 : a) / totalSize;
+			var audioSizeRatio = (audioSize < 2 ? 2 : audioSize) / totalSize;
 			if(isMuxed) {
 				videoSizeRatio = 1;
 				audioSizeRatio = 0;
@@ -7355,6 +7360,32 @@ server_cache_YoutubeCache.prototype = {
 		} else {
 			return "" + resolution + "p";
 		}
+	}
+	,formatSize: function(format,duration) {
+		if(format.filesize > 0) {
+			return format.filesize;
+		}
+		var size = format.filesize_approx;
+		var size1 = size != null ? size : 0;
+		if(size1 <= 0 && duration > 0) {
+			size1 = (format.tbr > 0 ? format.tbr : this.estimateBitrate(format)) * 1000 / 8 * duration;
+		}
+		return Math.ceil(size1 + size1 / 10);
+	}
+	,estimateBitrate: function(format) {
+		var audio = format.acodec == "none" ? 0 : 384;
+		if(format.vcodec == "none") {
+			return audio;
+		}
+		var highFps;
+		if(!(format.fps > 30)) {
+			var tmp = format.format_note;
+			highFps = (tmp != null ? StringTools.endsWith(tmp,"p60") : null) == true;
+		} else {
+			highFps = true;
+		}
+		var _g = this.videoFormatResolution(format);
+		return (_g <= 144 ? 300 : _g <= 240 ? 600 : _g <= 360 ? highFps ? 1500 : 1000 : _g <= 480 ? highFps ? 4000 : 2500 : _g <= 720 ? highFps ? 7500 : 5000 : highFps ? 12000 : 8000) + audio;
 	}
 	,log: function(clientName,msg) {
 		this.cache.logByName(clientName,msg);
@@ -7614,10 +7645,13 @@ server_cache_YtdlpCache.prototype = {
 		return this.cache.getFreeFileName("" + last + ".mp4");
 	}
 	,estimateSize: function(info) {
-		var d = info;
-		var size = d.filesize_approx;
-		var x = size != null ? size : d.filesize;
-		return (x != null ? x : 0) | 0;
+		var tmp = info.filesize_approx;
+		var tmp1 = tmp != null ? tmp : info.filesize;
+		if(tmp1 != null) {
+			return tmp1;
+		} else {
+			return 0;
+		}
 	}
 	,log: function(clientName,msg) {
 		this.cache.logByName(clientName,msg);
